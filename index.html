@@ -36,6 +36,10 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:cro
 .equation input{min-width:0;width:100%;font:1rem ui-monospace,monospace;padding:10px 8px;border:1px solid #8298b7;border-radius:8px;color:#142646;background:#fff}
 .equation input:focus-visible{outline:3px solid #3974f3;outline-offset:2px}
 .equation input[aria-invalid="true"]{border-color:#a73118}
+#graph-form{display:grid;gap:10px}
+.graph-mode{display:grid;gap:4px;font-size:.875rem;font-weight:700}
+.graph-mode select{width:100%;min-height:38px;padding:5px 8px;border:1px solid #8298b7;border-radius:8px;background:#fff;color:#142646;font:inherit}
+#graph-form .graph-actions{margin:0}
 .graph-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .graph-actions button{padding-inline:8px;white-space:nowrap}
 #asymptote[aria-pressed="true"]{background:#e2edff;border-color:#0067d9;color:#004b9f}
@@ -127,13 +131,26 @@ output{font-variant-numeric:tabular-nums}
 <aside class="controls" aria-labelledby="function-heading">
 <h2 id="function-heading">함수 입력</h2>
 <form id="graph-form">
-<label class="equation"><span>y =</span><input id="expression" type="text" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="y에 대한 함수식" aria-describedby="examples error" placeholder="2x + 1"></label>
+<label class="graph-mode" for="graph-mode">입력 방식
+<select id="graph-mode">
+<option value="fraction">분수 입력</option>
+<option value="expression">한 줄 입력</option>
+</select>
+</label>
+<div id="graph-fraction" class="fraction-editor">
+<span aria-hidden="true">y =</span>
+<span class="fraction">
+<span class="fraction-field"><label for="graph-numerator">분자</label><input id="graph-numerator" type="text" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="examples error" placeholder="4"></span>
+<span class="fraction-field"><label for="graph-denominator">분모</label><input id="graph-denominator" type="text" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="examples error" placeholder="x-2"></span>
+</span>
+</div>
+<label id="expression-field" class="equation" hidden><span>y =</span><input id="expression" type="text" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="y에 대한 함수식" aria-describedby="examples error" placeholder="2x + 1"></label>
 <div class="graph-actions">
 <button id="connect" class="primary" type="submit" disabled>연결</button>
 <button id="asymptote" type="button" aria-pressed="false" disabled>점근선</button>
 </div>
 </form>
-<p class="hint" id="examples">예시 <code>2x+1</code>, <code>x^2-3</code>, <code>sqrt(x)</code></p>
+<p class="hint" id="examples">예시 분자 <code>4</code> · 분모 <code>x-2</code></p>
 <p class="error" id="error" role="alert" hidden></p>
 <div class="legend"><span><i aria-hidden="true"></i>찍은 점</span><span><i class="curve" aria-hidden="true"></i>함수 그래프</span><span><i class="asymptote-line" aria-hidden="true"></i>점근선</span></div>
 </aside>
@@ -214,6 +231,14 @@ const undo = document.querySelector('#undo');
 const clear = document.querySelector('#clear');
 const status = document.querySelector('#status');
 const expression = document.querySelector('#expression');
+const expressionField = document.querySelector('#expression-field');
+const graphMode = document.querySelector('#graph-mode');
+const graphFraction = document.querySelector('#graph-fraction');
+const graphNumerator = document.querySelector('#graph-numerator');
+const graphDenominator = document.querySelector('#graph-denominator');
+const examples = document.querySelector('#examples');
+const fractionExamples = examples.innerHTML;
+const expressionExamples = '예시 <code>4/(x-2)</code> · <code>2x+1</code> · <code>x^2-3</code>';
 const graphForm = document.querySelector('#graph-form');
 const error = document.querySelector('#error');
 const points = [];
@@ -315,7 +340,7 @@ function compileExpression(input) {
 
   const evaluate = sum();
   if (index !== tokens.length) throw new Error('함수식에 남은 기호나 괄호를 확인해 주세요.');
-  return {evaluate, probes};
+  return {evaluate, probes, hasVariable: tokens.includes('x')};
 }
 
 // Candidate poles come from denominator zeros, log arguments and tangent poles.
@@ -597,10 +622,16 @@ function resize() {
   previewNote.hidden = true;
 }
 
+function hasGraphInput() {
+  return Boolean(graphMode.value === 'fraction'
+    ? graphNumerator.value.trim() && graphDenominator.value.trim()
+    : expression.value.trim());
+}
+
 function update(message) {
   undo.disabled = points.length === 0;
   clear.disabled = points.length === 0 && !evaluateGraph && !asymptotePlot;
-  connect.disabled = asymptote.disabled = !expression.value.trim();
+  connect.disabled = asymptote.disabled = !hasGraphInput();
   asymptote.setAttribute('aria-pressed', String(Boolean(asymptotePlot)));
   status.textContent = message;
   return draw();
@@ -639,29 +670,62 @@ canvas.addEventListener('blur', () => {
   draw();
 });
 
-function showError(message = '') {
+function showError(message = '', field = null) {
   error.textContent = message;
   error.hidden = !message;
-  expression.setAttribute('aria-invalid', String(Boolean(message)));
+  for (const input of [expression, graphNumerator, graphDenominator]) {
+    if (input === field) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
 }
 
-expression.addEventListener('input', () => {
+function resetGraphInput() {
   evaluateGraph = null;
   asymptotePlot = null;
   asymptoteLines = [];
   showError();
-  update('평면에 점을 찍은 뒤 연결을 누르세요.');
+  update('함수식을 입력하고 연결을 누르세요.');
+}
+
+for (const input of [expression, graphNumerator, graphDenominator]) {
+  input.addEventListener('input', resetGraphInput);
+}
+
+graphMode.addEventListener('change', () => {
+  const isFraction = graphMode.value === 'fraction';
+  graphFraction.hidden = !isFraction;
+  expressionField.hidden = isFraction;
+  examples.innerHTML = isFraction ? fractionExamples : expressionExamples;
+  resetGraphInput();
 });
 
 function readExpression() {
-  if (!expression.value.trim()) return null;
+  if (!hasGraphInput()) return null;
+  let field = expression;
   try {
-    const plot = compileExpression(expression.value);
+    if (graphMode.value === 'expression') {
+      const plot = compileExpression(expression.value);
+      showError();
+      return plot;
+    }
+
+    field = graphNumerator;
+    const numerator = compileExpression(field.value);
+    field = graphDenominator;
+    const denominator = compileExpression(field.value);
+    if (!denominator.hasVariable && denominator.evaluate(0) === 0) {
+      throw new Error('분모에는 0이 아닌 식을 입력해 주세요.');
+    }
     showError();
-    return plot;
+    return {
+      evaluate: x => numerator.evaluate(x) / denominator.evaluate(x),
+      probes: [...numerator.probes, ...denominator.probes, denominator.evaluate],
+    };
   } catch (problem) {
-    showError(problem.message);
-    expression.focus();
+    const label = field === graphNumerator ? '분자' : '분모';
+    const detail = field === expression ? problem.message : label + ' 입력을 확인해 주세요. ' + problem.message;
+    showError(detail, field);
+    field.focus();
     return null;
   }
 }
