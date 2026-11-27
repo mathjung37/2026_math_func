@@ -1,0 +1,1170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>좌표평면</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{font-family:system-ui,"Malgun Gothic",sans-serif;color:#142646;background:#f2f6fe}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:clamp(10px,2vw,26px);gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(1.55rem,3vw,2.5rem);letter-spacing:-.045em}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-weight:700;padding:9px 14px;min-height:42px;border:1px solid #c1cde0;border-radius:10px;background:#fff;color:#142646;cursor:pointer}
+button.primary{background:#174dd4;border-color:#174dd4;color:white}
+button:disabled{opacity:.52;cursor:default}
+button:focus-visible,canvas:focus-visible{outline:3px solid #3974f3;outline-offset:2px}
+main{flex:1;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(215px,23vw,300px);gap:12px}
+.plane-wrap{position:relative;min-width:0;min-height:280px;background:white;border:1px solid #b9c8de;border-radius:14px;overflow:hidden}
+.plane-placeholder{position:absolute;inset:0;pointer-events:none;color:#142646;font-size:14px;background:
+  linear-gradient(#142646,#142646) center / 2px 100% no-repeat,
+  linear-gradient(#142646,#142646) center / 100% 2px no-repeat,
+  repeating-linear-gradient(to right,#dfe8f6 0 1px,transparent 1px 24px) center,
+  repeating-linear-gradient(to bottom,#dfe8f6 0 1px,transparent 1px 24px) center}
+.plane-ready .plane-placeholder{display:none}
+.plane-placeholder .origin{position:absolute;right:calc(50% + 7px);top:calc(50% + 5px)}
+.plane-placeholder .axis-x{position:absolute;right:10px;bottom:calc(50% + 6px)}
+.plane-placeholder .axis-y{position:absolute;left:calc(50% + 6px);top:8px}
+.preview-note{font-size:.875rem;margin:0;padding:8px 12px;border:1px solid #b9c8de;border-radius:8px;background:#fff}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:crosshair;touch-action:manipulation;outline-offset:-4px}
+.controls{align-self:start;min-width:0;background:#fff;border:1px solid #b9c8de;border-radius:14px;padding:clamp(12px,1.8vw,22px)}
+.controls h2{font-size:1.125rem;margin:0 0 14px}
+.equation{display:flex;align-items:center;gap:8px;font:600 1.125rem system-ui}
+.equation span{white-space:nowrap}
+.equation input{min-width:0;width:100%;font:1rem ui-monospace,monospace;padding:10px 8px;border:1px solid #8298b7;border-radius:8px;color:#142646;background:#fff}
+.equation input:focus-visible{outline:3px solid #3974f3;outline-offset:2px}
+.equation input[aria-invalid="true"]{border-color:#a73118}
+.graph-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.graph-actions button{padding-inline:8px;white-space:nowrap}
+#asymptote[aria-pressed="true"]{background:#e2edff;border-color:#0067d9;color:#004b9f}
+.hint,.error{margin:10px 0 0;font-size:.875rem;line-height:1.45}
+.hint{color:#4c6080}
+.error{color:#a73118}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:18px;font-size:.875rem}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;background:#174dd4;border-radius:50%;width:9px;height:9px}
+.legend .curve{background:#ba3025;width:17px;height:3px;border-radius:2px}
+.legend .asymptote-line{width:19px;height:0;background:none;border-radius:0;border-top:3px dashed #0067d9}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button[aria-selected="true"]{background:#174dd4;border-color:#174dd4;color:#fff}
+.workspace{display:flex;flex-direction:column;flex:1;min-height:0;gap:10px}
+#translation-plane{cursor:default}
+.translation-controls{max-height:100%;overflow:auto}
+.translation-controls form{display:grid;gap:10px}
+.translation-controls .equation{margin-top:4px}
+.translation-controls .hint{margin:0}
+.translation-controls fieldset{min-width:0;margin:0;padding:0;border:0}
+.translation-controls legend{padding:0;margin-bottom:5px;font-size:.9rem;font-weight:750}
+.translation-controls .hint{margin-top:5px}
+.fraction-editor,.target-preview{display:flex;align-items:center;gap:.45rem}
+.fraction-editor>.fraction{flex:1;min-width:0}
+.fraction{display:inline-grid;min-width:2rem;text-align:center;vertical-align:middle}
+.fraction>:first-child{border-bottom:1.5px solid currentColor;padding-bottom:3px}
+.fraction>:last-child{padding-top:3px}
+.fraction-field{display:grid;grid-template-columns:2.1em minmax(0,1fr);align-items:center;gap:6px}
+.fraction-field label,.axis-field label,.progress-label{font-size:.875rem;font-weight:700}
+.fraction-field input,.axis-field input{width:100%;min-width:0;padding:6px 7px;border:1px solid #8298b7;border-radius:7px;color:#142646;background:white;font:1rem ui-monospace,monospace}
+.fraction-field input[aria-invalid="true"],.axis-field input[aria-invalid="true"]{border-color:#a73118}
+.axis-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.axis-field label{display:block;margin-bottom:3px}
+.target-preview{margin-top:7px;font-size:.875rem;overflow-wrap:anywhere}
+.target-preview .fraction{margin-right:.15em}
+#quiz-form{margin-top:12px}
+.quiz-answer-result{font-size:.875rem;font-weight:700;min-height:1.25em;overflow-wrap:anywhere}
+.quiz-answer-result[data-result="correct"]{color:#166534}
+.quiz-answer-result[data-result="incorrect"]{color:#a73118}
+#answer-hint{margin:0 0 6px}
+.axis-playback{display:grid;gap:7px;margin-top:14px}
+.axis-playback button{padding-inline:8px}
+.playback{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px}
+.playback button{padding-inline:10px}
+.progress-label{display:block;margin-top:12px}
+.translation-controls input[type="range"]{width:100%;margin:6px 0;accent-color:#174dd4}
+.shift-readout{display:grid;gap:3px;margin:10px 0 0;font-size:.875rem;overflow-wrap:anywhere}
+.shift-readout strong{color:#142646}
+.shift-readout output{display:block}
+.legend .base-curve{background:#64748b;width:17px;height:3px;border-radius:2px}
+.legend .base-asymptote{width:17px;height:0;background:none;border-radius:0;border-top:2px dashed #7a8799}
+@media(max-width:680px){
+  main{display:flex;flex-direction:column;gap:8px}
+  .plane-wrap{flex:1}
+  .controls{width:100%;padding:10px 12px}
+  .controls form{display:flex;align-items:center;gap:8px}
+  .controls h2{font-size:1rem;margin-bottom:6px}
+  .equation{flex:1;min-width:0}
+  .graph-actions{margin:0;flex:none}
+  .hint,.error,.legend{margin-top:6px}
+  body{height:auto;min-height:100vh;min-height:100dvh}
+  .workspace{flex:none}
+  .plane-wrap{flex:none;height:clamp(310px,57vh,540px);height:clamp(310px,57dvh,540px)}
+  .translation-controls{overflow:visible}
+  .translation-controls form{display:grid}
+  .axis-playback{grid-template-columns:1fr 1fr}
+}
+@media(max-height:460px){body{min-height:460px}}
+footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 20px;color:#33496b;font-size:.875rem;line-height:1.4}
+output{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header>
+<h1>좌표평면</h1>
+<div class="tabs" role="tablist" aria-label="좌표평면 도구">
+<button id="plot-tab" role="tab" aria-selected="true" aria-controls="plot-panel">점 찍기</button>
+<button id="shift-tab" role="tab" aria-selected="false" aria-controls="shift-panel" tabindex="-1">유리함수 평행이동</button>
+</div>
+</header>
+<p id="preview-note" class="preview-note">그래프와 버튼을 사용하려면 JavaScript를 실행할 수 있는 환경에서 HTML 파일을 열어 주세요.</p>
+<section class="workspace" id="plot-panel" role="tabpanel" aria-labelledby="plot-tab">
+<div class="actions" aria-label="점 편집">
+<button id="undo" disabled>마지막 점 지우기</button>
+<button id="clear" disabled>모두 지우기</button>
+</div>
+<main>
+<div class="plane-wrap"><div class="plane-placeholder" aria-hidden="true"><span class="origin">0</span><span class="axis-x">x</span><span class="axis-y">y</span></div><canvas id="plane" tabindex="0" aria-label="좌표평면. 클릭하거나 터치해 점을 찍으세요. 키보드로는 방향키로 이동하고 Enter 키로 점을 찍을 수 있습니다."></canvas></div>
+<aside class="controls" aria-labelledby="function-heading">
+<h2 id="function-heading">함수 입력</h2>
+<form id="graph-form">
+<label class="equation"><span>y =</span><input id="expression" type="text" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="y에 대한 함수식" aria-describedby="examples error" placeholder="2x + 1"></label>
+<div class="graph-actions">
+<button id="connect" class="primary" type="submit" disabled>연결</button>
+<button id="asymptote" type="button" aria-pressed="false" disabled>점근선</button>
+</div>
+</form>
+<p class="hint" id="examples">예시 <code>2x+1</code>, <code>x^2-3</code>, <code>sqrt(x)</code></p>
+<p class="error" id="error" role="alert" hidden></p>
+<div class="legend"><span><i aria-hidden="true"></i>찍은 점</span><span><i class="curve" aria-hidden="true"></i>함수 그래프</span><span><i class="asymptote-line" aria-hidden="true"></i>점근선</span></div>
+</aside>
+</main>
+<footer><span>1단위 실선 · 0.5단위 점선</span><output id="status" aria-live="polite">평면을 클릭하거나 터치해 점을 찍으세요.</output></footer>
+</section>
+<section class="workspace" id="shift-panel" role="tabpanel" aria-labelledby="shift-tab" hidden>
+<main>
+<div class="plane-wrap"><div class="plane-placeholder" aria-hidden="true"><span class="origin">0</span><span class="axis-x">x</span><span class="axis-y">y</span></div><canvas id="translation-plane" aria-label="기본 유리함수와 평행이동 중인 유리함수의 그래프 및 점근선"></canvas></div>
+<aside class="controls translation-controls" aria-label="유리함수 평행이동 설정">
+<form id="shift-form">
+<fieldset>
+<legend>기본 함수</legend>
+<div class="fraction-editor">
+<span aria-hidden="true">y =</span>
+<span class="fraction">
+<span class="fraction-field"><label for="base-numerator">분자</label><input id="base-numerator" type="text" value="4" maxlength="40" autocomplete="off" aria-describedby="shift-error"></span>
+<span class="fraction-field"><label for="base-denominator">분모</label><input id="base-denominator" type="text" value="x" maxlength="80" spellcheck="false" autocomplete="off" aria-describedby="denominator-hint shift-error"></span>
+</span>
+</div>
+<p class="hint" id="denominator-hint">분모 예시 <code>x</code>, <code>x-2</code>, <code>2x+1</code></p>
+</fieldset>
+<button type="submit">새 문제 만들기</button>
+<p class="error" id="shift-error" role="alert" hidden></p>
+</form>
+<form id="quiz-form" hidden>
+<fieldset>
+<legend>변형 함수</legend>
+<output class="target-preview" id="target-preview" aria-label="문제의 변형 함수">
+<span>y =</span>
+<span class="fraction"><span id="target-numerator"></span><span id="target-denominator"></span></span>
+<span id="target-offset"></span>
+</output>
+</fieldset>
+<fieldset>
+<legend>이동값 쓰기</legend>
+<p class="hint" id="answer-hint">오른쪽·위는 양수, 왼쪽·아래는 음수로 쓰세요.</p>
+<div class="axis-fields">
+<div class="axis-field"><label for="horizontal-offset">x축 이동</label><input id="horizontal-offset" type="text" placeholder="예: −2" maxlength="40" autocomplete="off" aria-describedby="answer-hint x-answer-result"><div class="quiz-answer-result" id="x-answer-result"></div></div>
+<div class="axis-field"><label for="vertical-offset">y축 이동</label><input id="vertical-offset" type="text" placeholder="예: 3" maxlength="40" autocomplete="off" aria-describedby="answer-hint y-answer-result"><div class="quiz-answer-result" id="y-answer-result"></div></div>
+</div>
+</fieldset>
+<button type="submit" class="primary">정답 확인</button>
+<p class="hint" id="quiz-feedback" role="status" hidden></p>
+</form>
+<div class="axis-playback">
+<button id="shift-x" type="button" class="primary">x축 평행이동</button>
+<button id="shift-y" type="button" class="primary">y축 평행이동</button>
+</div>
+<div class="playback">
+<button id="shift-play" type="button">전체 재생</button>
+<button id="shift-reset" type="button">처음으로</button>
+</div>
+<label class="progress-label" for="shift-progress">전체 이동 진행</label>
+<input id="shift-progress" type="range" min="0" max="100" step="0.1" value="0">
+<div class="shift-readout">
+<strong id="shift-distance"></strong>
+<output id="shift-phase" for="shift-progress"></output>
+<span id="shift-equation"></span>
+<span id="shift-asymptotes"></span>
+</div>
+<div class="legend">
+<span><i class="base-curve" aria-hidden="true"></i>기본 함수</span>
+<span><i class="curve" aria-hidden="true"></i>이동 중인 함수</span>
+<span><i class="base-asymptote" aria-hidden="true"></i>기본 점근선</span>
+<span><i class="asymptote-line" aria-hidden="true"></i>현재 점근선</span>
+</div>
+</aside>
+</main>
+</section>
+<script>
+const canvas = document.querySelector('#plane');
+const ctx = canvas.getContext('2d');
+const previewNote = document.querySelector('#preview-note');
+const connect = document.querySelector('#connect');
+const asymptote = document.querySelector('#asymptote');
+const undo = document.querySelector('#undo');
+const clear = document.querySelector('#clear');
+const status = document.querySelector('#status');
+const expression = document.querySelector('#expression');
+const graphForm = document.querySelector('#graph-form');
+const error = document.querySelector('#error');
+const points = [];
+const cursor = {x: 0, y: 0};
+let evaluateGraph = null;
+let asymptotePlot = null;
+let asymptoteLines = [];
+let keyboardActive = false;
+let width, height, centerX, centerY, unit, limitX, limitY;
+
+const mathFunctions = new Map([
+  ['sqrt', Math.sqrt], ['abs', Math.abs], ['sin', Math.sin], ['cos', Math.cos],
+  ['tan', Math.tan], ['ln', Math.log], ['log', Math.log10], ['exp', Math.exp]
+]);
+const constants = new Map([['pi', Math.PI], ['e', Math.E]]);
+
+function compileExpression(input) {
+  const source = input.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+/g, value => '^(' + value.normalize('NFKC') + ')')
+    .normalize('NFKC').toLowerCase().replace(/^\s*y\s*=\s*/, '')
+    .replace(/−/g, '-').replace(/[×·]/g, '*').replace(/÷/g, '/')
+    .replace(/π/g, 'pi').replace(/√(?=\s*\()/g, 'sqrt');
+  const tokens = source.match(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|sqrt|abs|sin|cos|tan|log|ln|exp|pi|[xe]|[()+\-*/^]|\S/g) ?? [];
+  const probes = [];
+  let index = 0;
+  const peek = () => tokens[index];
+
+  function accept(token) {
+    if (peek() !== token) return false;
+    index++;
+    return true;
+  }
+
+  function closeGroup() {
+    if (!accept(')')) throw new Error('닫는 괄호 )를 확인해 주세요.');
+  }
+
+  function atom() {
+    if (accept('(')) {
+      const group = sum();
+      closeGroup();
+      return group;
+    }
+
+    const token = tokens[index++];
+    if (token === 'x') return x => x;
+    if (constants.has(token)) return () => constants.get(token);
+    if (token && Number.isFinite(Number(token))) return () => Number(token);
+    if (mathFunctions.has(token)) {
+      if (!accept('(')) throw new Error(token + '(x)처럼 함수의 괄호를 써 주세요.');
+      const argument = sum();
+      closeGroup();
+      if (token === 'tan') probes.push(x => Math.cos(argument(x)));
+      if (token === 'ln' || token === 'log') probes.push(argument);
+      const fn = mathFunctions.get(token);
+      return x => fn(argument(x));
+    }
+    throw new Error('함수식을 확인해 주세요. 예: 2x+1, x^2-3');
+  }
+
+  function unary() {
+    if (accept('+')) return unary();
+    if (accept('-')) {
+      const term = unary();
+      return x => -term(x);
+    }
+    const base = atom();
+    if (!accept('^')) return base;
+    const exponent = unary();
+    probes.push(base);
+    return x => base(x) ** exponent(x);
+  }
+
+  function product() {
+    let left = unary();
+    while (peek() !== undefined) {
+      const next = peek();
+      const divide = accept('/');
+      if (!divide && !accept('*') && next !== '(' && next !== 'x' &&
+          !constants.has(next) && !mathFunctions.has(next)) break;
+      const previous = left;
+      const right = unary();
+      if (divide) probes.push(right);
+      left = divide ? x => previous(x) / right(x) : x => previous(x) * right(x);
+    }
+    return left;
+  }
+
+  function sum() {
+    let left = product();
+    while (peek() === '+' || peek() === '-') {
+      const subtract = accept('-');
+      if (!subtract) accept('+');
+      const previous = left;
+      const right = product();
+      left = subtract ? x => previous(x) - right(x) : x => previous(x) + right(x);
+    }
+    return left;
+  }
+
+  const evaluate = sum();
+  if (index !== tokens.length) throw new Error('함수식에 남은 기호나 괄호를 확인해 주세요.');
+  return {evaluate, probes};
+}
+
+// Candidate poles come from denominator zeros, log arguments and tangent poles.
+// Testing the original expression rejects removable holes and canceled terms.
+function probeZeros(probe, minimum, maximum, count) {
+  const values = Array.from({length: count + 1}, (_, index) => {
+    const x = minimum + (maximum - minimum) * index / count;
+    return {x, y: probe(x)};
+  });
+  const zeros = [];
+
+  for (let index = 1; index <= count; index++) {
+    const left = values[index - 1];
+    const right = values[index];
+    if (!Number.isFinite(left.y) || !Number.isFinite(right.y)) continue;
+    if (right.y === 0 && left.y !== 0) zeros.push(right.x);
+    if (left.y === 0 && right.y !== 0) zeros.push(left.x);
+    if (left.y * right.y < 0) {
+      let low = left.x;
+      let high = right.x;
+      for (let pass = 0; pass < 46; pass++) {
+        const mid = (low + high) / 2;
+        const y = probe(mid);
+        if (y === 0) { low = high = mid; break; }
+        if (Math.sign(y) === Math.sign(left.y)) low = mid;
+        else high = mid;
+      }
+      zeros.push((low + high) / 2);
+    }
+  }
+
+  // A repeated root may touch zero without changing sign.
+  for (let index = 1; index < count; index++) {
+    const left = values[index - 1];
+    const middle = values[index];
+    const right = values[index + 1];
+    if (!(Math.abs(middle.y) < Math.min(Math.abs(left.y), Math.abs(right.y)))) continue;
+    let low = left.x;
+    let high = right.x;
+    for (let pass = 0; pass < 65; pass++) {
+      const third = (high - low) / 3;
+      if (Math.abs(probe(low + third)) < Math.abs(probe(high - third))) high -= third;
+      else low += third;
+    }
+    const x = (low + high) / 2;
+    if (Math.abs(probe(x)) < Math.min(Math.abs(left.y), Math.abs(right.y)) * 1e-6) zeros.push(x);
+  }
+  return zeros;
+}
+
+function divergesAt(evaluate, x) {
+  const scale = Math.max(1, Math.abs(x));
+  return [-1, 1].some(side => {
+    const values = [1e-3, 1e-5, 1e-7, 1e-9].map(step => evaluate(x + side * scale * step));
+    if (!values.every(Number.isFinite)) return false;
+    const changes = values.slice(1).map((value, index) => value - values[index]);
+    const [first, second, third] = changes;
+    return Math.sign(first) === Math.sign(second) && Math.sign(second) === Math.sign(third) &&
+      Math.abs(second) >= 0.6 * Math.abs(first) && Math.abs(third) >= 0.6 * Math.abs(second) &&
+      Math.abs(third) > 1e-7;
+  });
+}
+
+function endAsymptotes(evaluate) {
+  const lines = [];
+  for (const side of [-1, 1]) {
+    const estimates = [2 ** 17, 2 ** 20, 2 ** 23].map(distance => {
+      const x = side * distance;
+      const y = evaluate(x);
+      const slope = (evaluate(2 * x) - y) / x;
+      return {slope, offset: y - slope * x};
+    });
+    const last = estimates.at(-1);
+    if (!estimates.every(({slope, offset}) => Number.isFinite(slope) && Number.isFinite(offset) &&
+        Math.abs(slope - last.slope) <= 1e-7 && Math.abs(offset - last.offset) <= 0.012)) continue;
+
+    const slope = Math.abs(last.slope) < 1e-9 ? 0 : last.slope;
+    const offset = Math.abs(last.offset) < 1e-6 ? 0 : last.offset;
+    const residual = x => Math.abs(evaluate(x) - (slope * x + offset));
+    if (![13981013, 36909881].every(x => residual(side * x) < 0.004)) continue;
+    // A straight-line input already displays the entire line as its graph.
+    if ([-4.7, -2.9, -1.3, 0.17, 0.9, 2.2, 5.1].every(x => residual(x) < 1e-9)) continue;
+    if (!lines.some(line => Math.abs(line.slope - slope) < 1e-7 && Math.abs(line.offset - offset) < 0.001)) {
+      lines.push({slope, offset});
+    }
+  }
+  return lines;
+}
+
+function findAsymptotes(plot) {
+  const minimum = -centerX / unit;
+  const maximum = (width - centerX) / unit;
+  const count = Math.max(100, Math.min(1600, Math.ceil((maximum - minimum) * 48)));
+  const poles = [];
+  for (const probe of plot.probes) {
+    for (const x of probeZeros(probe, minimum, maximum, count)) {
+      if (!poles.some(pole => Math.abs(pole - x) < 1e-6) && divergesAt(plot.evaluate, x)) poles.push(x);
+    }
+  }
+  return [...poles.map(x => ({x})), ...plot.ends];
+}
+
+function drawAsymptotes() {
+  ctx.save();
+  ctx.strokeStyle = '#0067d9';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([9, 6]);
+  let visible = false;
+  for (const candidate of asymptoteLines) {
+    if ('x' in candidate) {
+      const px = centerX + candidate.x * unit;
+      if (px < 0 || px > width) continue;
+      line(px, 0, px, height);
+    } else {
+      const {slope, offset} = candidate;
+      const startY = centerY + slope * centerX - offset * unit;
+      const endY = startY - slope * width;
+      if (Math.max(startY, endY) < 0 || Math.min(startY, endY) > height) continue;
+      line(0, startY, width, endY);
+    }
+    visible = true;
+  }
+  ctx.restore();
+  return visible;
+}
+
+function drawGraph(ctx, {width, height, centerX, centerY, unit}, evaluateGraph, color = '#ba3025', pole = NaN) {
+  const screenY = pixelX => centerY - evaluateGraph((pixelX - centerX) / unit) * unit;
+  const polePixel = centerX + pole * unit;
+  let lastDrawnX = null;
+  let lastDrawnY = null;
+  let visible = false;
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  function segment(x1, y1, x2, y2, depth) {
+    if (x1 < polePixel && polePixel < x2) {
+      segment(x1, y1, polePixel, NaN, depth);
+      segment(polePixel, NaN, x2, y2, depth);
+      return;
+    }
+    const midX = (x1 + x2) / 2;
+    const midY = screenY(midX);
+    const allFinite = Number.isFinite(y1) && Number.isFinite(y2) && Number.isFinite(midY);
+    if (allFinite && ((y1 < -8 && y2 < -8 && midY < -8) ||
+        (y1 > height + 8 && y2 > height + 8 && midY > height + 8))) return;
+    if (!allFinite || Math.abs(midY - (y1 + y2) / 2) > 0.8) {
+      if (depth > 0 && (Number.isFinite(y1) || Number.isFinite(y2) || Number.isFinite(midY))) {
+        segment(x1, y1, midX, midY, depth - 1);
+        segment(midX, midY, x2, y2, depth - 1);
+      }
+      return;
+    }
+    if (x1 !== lastDrawnX || y1 !== lastDrawnY) ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    lastDrawnX = x2;
+    lastDrawnY = y2;
+    visible ||= Math.min(y1, y2) <= height && Math.max(y1, y2) >= 0;
+  }
+
+  let x1 = 0;
+  let y1 = screenY(0);
+  for (let x2 = Math.min(2, width); x2 > x1; x2 = Math.min(x2 + 2, width)) {
+    const y2 = screenY(x2);
+    segment(x1, y1, x2, y2, 8);
+    x1 = x2;
+    y1 = y2;
+  }
+  ctx.stroke();
+  return visible;
+}
+
+function line(x1, y1, x2, y2, context = ctx) {
+  context.beginPath();
+  context.moveTo(x1, y1);
+  context.lineTo(x2, y2);
+  context.stroke();
+}
+
+function drawGrid(ctx, {width, height, centerX, centerY, unit, limitX, limitY, gridStep = 1}) {
+  const gridUnit = unit * gridStep;
+  ctx.clearRect(0, 0, width, height);
+  ctx.lineCap = 'butt';
+  for (const halfStep of [true, false]) {
+    ctx.strokeStyle = halfStep ? '#b1c3dc' : '#8298b7';
+    ctx.lineWidth = 1;
+    ctx.setLineDash(halfStep ? [3, 4] : []);
+    for (let x = -limitX; x <= limitX; x++) {
+      if (x === 0 || (x % 2 !== 0) !== halfStep) continue;
+      const px = Math.round(centerX + x * gridUnit / 2) + .5;
+      line(px, 0, px, height, ctx);
+    }
+    for (let y = -limitY; y <= limitY; y++) {
+      if (y === 0 || (y % 2 !== 0) !== halfStep) continue;
+      const py = Math.round(centerY - y * gridUnit / 2) + .5;
+      line(0, py, width, py, ctx);
+    }
+  }
+
+  ctx.strokeStyle = '#142646';
+  ctx.fillStyle = '#142646';
+  ctx.lineWidth = 2;
+  line(0, centerY, width - 10, centerY, ctx);
+  line(centerX, height, centerX, 10, ctx);
+  line(width - 18, centerY - 5, width - 10, centerY, ctx);
+  line(width - 18, centerY + 5, width - 10, centerY, ctx);
+  line(centerX - 5, 18, centerX, 10, ctx);
+  line(centerX + 5, 18, centerX, 10, ctx);
+
+  ctx.font = '600 14px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let x = -Math.floor(limitX / 2); x <= Math.floor(limitX / 2); x++) {
+    const px = centerX + x * gridUnit;
+    if (x !== 0 && px > 16 && px < width - 24) ctx.fillText(x * gridStep, px, centerY + 6);
+  }
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let y = -Math.floor(limitY / 2); y <= Math.floor(limitY / 2); y++) {
+    const py = centerY - y * gridUnit;
+    if (y !== 0 && py > 18 && py < height - 10) ctx.fillText(y * gridStep, centerX - 8, py);
+  }
+  ctx.fillText('0', centerX - 7, centerY + 13);
+  ctx.fillText('x', width - 11, centerY - 13);
+  ctx.fillText('y', centerX + 18, 15);
+}
+
+function draw() {
+  const view = {width, height, centerX, centerY, unit, limitX, limitY};
+  drawGrid(ctx, view);
+  const asymptotesVisible = asymptotePlot ? drawAsymptotes() : false;
+  const graphVisible = evaluateGraph ? drawGraph(ctx, view, evaluateGraph) : false;
+
+  for (const {x, y} of points) {
+    ctx.beginPath();
+    ctx.arc(centerX + x * unit, centerY - y * unit, 5.5, 0, 2 * Math.PI);
+    ctx.fillStyle = '#174dd4';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  if (keyboardActive) {
+    ctx.beginPath();
+    ctx.arc(centerX + cursor.x * unit, centerY - cursor.y * unit, 9, 0, 2 * Math.PI);
+    ctx.strokeStyle = '#174dd4';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  return {graphVisible, asymptotesVisible};
+}
+
+function resize() {
+  if (!ctx) return;
+  ({width, height} = canvas.getBoundingClientRect());
+  if (!width || !height) return;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  centerX = width / 2;
+  centerY = height / 2;
+  let maxX = 5;
+  let maxY = 4;
+  for (const point of points) {
+    maxX = Math.max(maxX, Math.abs(point.x) + .5);
+    maxY = Math.max(maxY, Math.abs(point.y) + .5);
+  }
+  unit = Math.min(62, Math.max(1, (width / 2 - 14) / maxX), Math.max(1, (height / 2 - 14) / maxY));
+  limitX = Math.floor((width / 2 - 3) * 2 / unit);
+  limitY = Math.floor((height / 2 - 3) * 2 / unit);
+  if (asymptotePlot) asymptoteLines = findAsymptotes(asymptotePlot);
+  draw();
+  canvas.parentElement.classList.add('plane-ready');
+  previewNote.hidden = true;
+}
+
+function update(message) {
+  undo.disabled = points.length === 0;
+  clear.disabled = points.length === 0 && !evaluateGraph && !asymptotePlot;
+  connect.disabled = asymptote.disabled = !expression.value.trim();
+  asymptote.setAttribute('aria-pressed', String(Boolean(asymptotePlot)));
+  status.textContent = message;
+  return draw();
+}
+
+function addPoint(x, y) {
+  points.push({x, y});
+  const format = new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 2});
+  update('약 (' + format.format(x || 0) + ', ' + format.format(y || 0) + ') · 점 ' + points.length + '개');
+}
+
+canvas.addEventListener('click', event => {
+  const rect = canvas.getBoundingClientRect();
+  const x = (event.clientX - rect.left - centerX) / unit;
+  const y = (centerY - (event.clientY - rect.top)) / unit;
+  keyboardActive = false;
+  addPoint(x, y);
+});
+
+canvas.addEventListener('keydown', event => {
+  const offsets = {ArrowLeft: [-.5, 0], ArrowRight: [.5, 0], ArrowUp: [0, .5], ArrowDown: [0, -.5]};
+  const offset = offsets[event.key];
+  if (!offset && event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  keyboardActive = true;
+  if (offset) {
+    cursor.x = Math.max(-limitX / 2, Math.min(limitX / 2, cursor.x + offset[0]));
+    cursor.y = Math.max(-limitY / 2, Math.min(limitY / 2, cursor.y + offset[1]));
+    update('선택한 좌표 (' + cursor.x + ', ' + cursor.y + ')');
+  } else {
+    addPoint(cursor.x, cursor.y);
+  }
+});
+canvas.addEventListener('blur', () => {
+  keyboardActive = false;
+  draw();
+});
+
+function showError(message = '') {
+  error.textContent = message;
+  error.hidden = !message;
+  expression.setAttribute('aria-invalid', String(Boolean(message)));
+}
+
+expression.addEventListener('input', () => {
+  evaluateGraph = null;
+  asymptotePlot = null;
+  asymptoteLines = [];
+  showError();
+  update('평면에 점을 찍은 뒤 연결을 누르세요.');
+});
+
+function readExpression() {
+  if (!expression.value.trim()) return null;
+  try {
+    const plot = compileExpression(expression.value);
+    showError();
+    return plot;
+  } catch (problem) {
+    showError(problem.message);
+    expression.focus();
+    return null;
+  }
+}
+
+graphForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const plot = readExpression();
+  if (!plot) return;
+  evaluateGraph = plot.evaluate;
+  const {graphVisible} = update('함수 그래프를 표시했습니다.');
+  if (!graphVisible) status.textContent = '현재 좌표평면 범위에 표시할 그래프가 없습니다.';
+});
+
+asymptote.addEventListener('click', () => {
+  if (asymptotePlot) {
+    asymptotePlot = null;
+    asymptoteLines = [];
+    update('점근선을 숨겼습니다.');
+    return;
+  }
+  const plot = readExpression();
+  if (!plot) return;
+  plot.ends = endAsymptotes(plot.evaluate);
+  asymptotePlot = plot;
+  asymptoteLines = findAsymptotes(plot);
+  const {asymptotesVisible} = update('점근선을 표시했습니다.');
+  if (!asymptotesVisible) status.textContent = '현재 화면에 표시할 점근선을 찾지 못했습니다.';
+});
+
+undo.addEventListener('click', () => {
+  points.pop();
+  update('점 ' + points.length + '개');
+});
+clear.addEventListener('click', () => {
+  points.length = 0;
+  evaluateGraph = null;
+  asymptotePlot = null;
+  asymptoteLines = [];
+  showError();
+  resize();
+  update('평면을 클릭하거나 터치해 점을 찍으세요.');
+});
+function observePlane(element, callback) {
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(callback).observe(element.parentElement);
+  }
+  window.addEventListener('resize', callback);
+  window.addEventListener('pageshow', callback);
+  requestAnimationFrame(callback);
+}
+
+resize();
+observePlane(canvas, resize);
+
+const plotTab = document.querySelector('#plot-tab');
+const shiftTab = document.querySelector('#shift-tab');
+const plotPanel = document.querySelector('#plot-panel');
+const shiftPanel = document.querySelector('#shift-panel');
+const shiftCanvas = document.querySelector('#translation-plane');
+const shiftCtx = shiftCanvas.getContext('2d');
+const shiftForm = document.querySelector('#shift-form');
+const numeratorField = document.querySelector('#base-numerator');
+const denominatorField = document.querySelector('#base-denominator');
+const horizontalField = document.querySelector('#horizontal-offset');
+const verticalField = document.querySelector('#vertical-offset');
+const quizForm = document.querySelector('#quiz-form');
+const quizFeedback = document.querySelector('#quiz-feedback');
+const questions = [
+  {field: horizontalField, result: document.querySelector('#x-answer-result'), axis: 'dx'},
+  {field: verticalField, result: document.querySelector('#y-answer-result'), axis: 'dy'}
+];
+const targetNumerator = document.querySelector('#target-numerator');
+const targetDenominator = document.querySelector('#target-denominator');
+const targetOffset = document.querySelector('#target-offset');
+const shiftError = document.querySelector('#shift-error');
+const shiftPlay = document.querySelector('#shift-play');
+const axes = {
+  h: {label: 'x축', directions: ['오른쪽', '왼쪽'], button: document.querySelector('#shift-x')},
+  k: {label: 'y축', directions: ['위', '아래'], button: document.querySelector('#shift-y')}
+};
+const shiftReset = document.querySelector('#shift-reset');
+const slider = document.querySelector('#shift-progress');
+const shiftDistance = document.querySelector('#shift-distance');
+const shiftPhase = document.querySelector('#shift-phase');
+const shiftEquation = document.querySelector('#shift-equation');
+const shiftAsymptotes = document.querySelector('#shift-asymptotes');
+
+const numberLiteral = /(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/.source;
+const scalarPattern = new RegExp('^([+-]?' + numberLiteral + ')(?:/([+-]?' + numberLiteral + '))?$');
+const coefficientLiteral = '(?:' + numberLiteral + '|\\(' + numberLiteral + '/[+-]?' + numberLiteral + '\\))';
+const denominatorPattern = new RegExp('^(?<sign>[+-]?)(?:(?<factor>' + coefficientLiteral +
+  ')\\*?)?x(?:/(?<divisor>' + coefficientLiteral + '))?(?:(?<offsetSign>[+-])(?<offset>' +
+  coefficientLiteral + '))?$');
+
+let translation = null;
+let translationView = null;
+const axisProgress = {h: 0, k: 0};
+let seekOrder = [];
+let animation = null;
+let pendingChanges = false;
+let answerChecked = false;
+let previousPair = null;
+
+function cleanMath(input) {
+  return input.normalize('NFKC').toLowerCase()
+    .replace(/[−–]/g, '-').replace(/[÷⁄]/g, '/').replace(/[×·]/g, '*').replace(/\s/g, '');
+}
+
+function parseScalar(input) {
+  const source = cleanMath(input).replace(/^([+-]?)\(([^()]*)\)$/, '$1$2');
+  const match = scalarPattern.exec(source);
+  const value = match ? Number(match[1]) / Number(match[2] ?? '1') : NaN;
+  if (!Number.isFinite(value)) throw new Error('숫자를 입력해 주세요. 예: −2, 0.5, 3/2');
+  return value;
+}
+
+function parseDenominator(input) {
+  const source = cleanMath(input);
+  const match = source.match(denominatorPattern) ??
+    (source.startsWith('(') && source.endsWith(')') ? source.slice(1, -1).match(denominatorPattern) : null);
+  if (!match) throw new Error('x, x-2, 2x+1처럼 입력해 주세요.');
+  const {sign, factor, divisor, offsetSign, offset} = match.groups;
+  const slope = parseScalar(sign + (factor ?? '1')) / (divisor ? parseScalar(divisor) : 1);
+  const intercept = offset ? parseScalar(offsetSign + offset) : 0;
+  if (!Number.isFinite(slope) || slope === 0 || !Number.isFinite(intercept / slope)) {
+    throw new Error('x의 계수는 0이 아닌 유한한 수여야 합니다.');
+  }
+  return {slope, intercept};
+}
+
+function formatNumber(value) {
+  if (value === 0) return '0';
+  const magnitude = Math.abs(value);
+  if (magnitude < 0.001 || magnitude >= 10000000) return value.toExponential(3);
+  return String(Number(value.toFixed(4)));
+}
+
+function fractionExpression(model, horizontal, vertical, format = formatNumber) {
+  const {numerator, slope, intercept} = model;
+  const signed = value => format(value).replace(/^-/, '−');
+  const xTerm = slope === 1 ? 'x' : slope === -1 ? '−x' : signed(slope) + 'x';
+  const constant = intercept - slope * horizontal;
+  const denominator = xTerm + (constant === 0 ? '' :
+    (constant > 0 ? ' + ' : ' − ') + format(Math.abs(constant)));
+  const offset = vertical === 0 ? '' : (vertical > 0 ? '+ ' : '− ') + format(Math.abs(vertical));
+  return {numerator: signed(numerator), denominator, offset};
+}
+
+function showTargetFormula() {
+  const format = value => String(Number(value.toPrecision(15)));
+  const formula = fractionExpression(translation, translation.dx, translation.dy, format);
+  targetNumerator.textContent = formula.numerator;
+  targetDenominator.textContent = formula.denominator;
+  targetOffset.textContent = formula.offset;
+}
+
+function shiftLabel(value, positive, negative) {
+  if (value === 0) return '이동 없음';
+  return (value > 0 ? positive : negative) + ' ' + formatNumber(Math.abs(value));
+}
+
+function overallProgress() {
+  if (!seekOrder.length) return 0;
+  return seekOrder.reduce((sum, axis) => sum + axisProgress[axis], 0) / seekOrder.length;
+}
+
+function currentTranslation() {
+  const {base, target} = translation;
+  const interpolate = axis => base[axis] * (1 - axisProgress[axis]) + target[axis] * axisProgress[axis];
+  return {a: base.a, h: interpolate('h'), k: interpolate('k')};
+}
+
+function resetMovement() {
+  axisProgress.h = axisProgress.k = 0;
+  seekOrder = [...translation.stages];
+}
+
+function renderTranslation() {
+  if (!translation || !translationView || shiftPanel.hidden) return;
+  const view = translationView;
+  const {width, height, centerX, centerY, unit} = view;
+  const {base, stages} = translation;
+  const current = currentTranslation();
+  drawGrid(shiftCtx, view);
+
+  function drawReciprocal({a, h, k}, curve, dash, lineWidth) {
+    shiftCtx.strokeStyle = dash;
+    shiftCtx.lineWidth = lineWidth;
+    shiftCtx.setLineDash([9, 6]);
+    const x = centerX + h * unit;
+    const y = centerY - k * unit;
+    line(x, 0, x, height, shiftCtx);
+    line(0, y, width, y, shiftCtx);
+    shiftCtx.setLineDash([]);
+    drawGraph(shiftCtx, view, xValue => a / (xValue - h) + k, curve, h);
+  }
+
+  drawReciprocal(base, '#64748b', '#7a8799', 1.8);
+  drawReciprocal(current, '#ba3025', '#0067d9', 2.5);
+  const progress = overallProgress();
+  slider.value = String(progress * 100);
+  const answers = Object.entries(axes)
+    .filter(([axis]) => axisProgress[axis] === 1)
+    .map(([axis, info]) => info.label + ' 방향 ' + shiftLabel(axis === 'h' ? translation.dx : translation.dy, ...info.directions));
+  const distance = answers.length ? answers.join(' · ')
+    : stages.length && !pendingChanges ? '어느 방향으로, 얼마나 이동할까요?' : '';
+  if (shiftDistance.textContent !== distance) shiftDistance.textContent = distance;
+  const phase = pendingChanges || !stages.length ? '기본 함수를 입력하고 새 문제를 만들어 보세요.'
+    : !answerChecked ? '이동값을 적고 정답 확인을 누르세요.'
+    : animation ? axes[animation.axis].label + ' 방향으로 이동 중'
+    : progress === 1 ? '이동 완료'
+    : progress === 0 && !answers.length ? '평행이동 버튼을 눌러 확인하세요.'
+    : answers.length ? '다음 이동을 예측해 보세요.' : '이동 중간 위치';
+  if (shiftPhase.textContent !== phase) shiftPhase.textContent = phase;
+  if (progress === 0 || progress === 1 || slider.matches(':focus')) {
+    slider.setAttribute('aria-valuetext', Math.round(progress * 100) + '% · ' + phase);
+  }
+  const formula = fractionExpression(translation, translation.dx * axisProgress.h, translation.dy * axisProgress.k);
+  const denominator = formula.denominator === 'x' ? 'x' : '(' + formula.denominator + ')';
+  shiftEquation.textContent = '현재 함수 y = ' + formula.numerator + '/' + denominator +
+    (formula.offset ? ' ' + formula.offset : '');
+  shiftAsymptotes.textContent = '현재 점근선 x = ' + formatNumber(current.h) + ' · y = ' + formatNumber(current.k);
+}
+
+function resizeTranslation() {
+  if (!shiftCtx || shiftPanel.hidden || !translation) return;
+  const {width, height} = shiftCanvas.getBoundingClientRect();
+  if (!width || !height) return;
+  const dpr = window.devicePixelRatio || 1;
+  shiftCanvas.width = Math.round(width * dpr);
+  shiftCanvas.height = Math.round(height * dpr);
+  shiftCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const {base, target} = translation;
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const margin = Math.max(2.5, Math.sqrt(Math.max(Math.abs(base.a), Math.abs(target.a))));
+  const extentX = Math.max(6, Math.abs(base.h), Math.abs(target.h)) + margin;
+  const extentY = Math.max(5, Math.abs(base.k), Math.abs(target.k)) + margin;
+  const unit = Math.min(62, Math.max(1, centerX - 14) / extentX, Math.max(1, centerY - 14) / extentY);
+  const magnitude = Math.max(1, 25 / unit);
+  const power = 10 ** Math.floor(Math.log10(magnitude));
+  const gridStep = [1, 2, 5, 10].find(step => step * power >= magnitude) * power;
+  translationView = {
+    width, height, centerX, centerY, unit, gridStep,
+    limitX: Math.floor((centerX - 3) / (unit * gridStep / 2)),
+    limitY: Math.floor((centerY - 3) / (unit * gridStep / 2))
+  };
+  renderTranslation();
+  shiftCanvas.parentElement.classList.add('plane-ready');
+}
+
+function updatePlayback() {
+  const enabled = answerChecked && !pendingChanges;
+  const progress = overallProgress();
+  for (const [axis, info] of Object.entries(axes)) {
+    const active = animation?.mode === axis;
+    info.button.disabled = !enabled || axisProgress[axis] === 1 || Boolean(animation && !active);
+    const label = info.label + (active ? ' 이동 일시정지' : ' 평행이동');
+    if (info.button.textContent !== label) info.button.textContent = label;
+  }
+  slider.disabled = !enabled || !seekOrder.length;
+  shiftPlay.disabled = slider.disabled || Boolean(animation && animation.mode !== 'all');
+  shiftReset.disabled = !enabled || (!animation && axisProgress.h === 0 && axisProgress.k === 0);
+  const playLabel = animation?.mode === 'all' ? '전체 일시정지' : progress === 1 ? '전체 다시 재생' : '전체 재생';
+  if (shiftPlay.textContent !== playLabel) shiftPlay.textContent = playLabel;
+}
+
+function pauseTranslation() {
+  if (animation) cancelAnimationFrame(animation.frameId);
+  animation = null;
+  updatePlayback();
+}
+
+function readTranslationField(field, parse) {
+  try {
+    return parse(field.value);
+  } catch (error) {
+    field.setAttribute('aria-invalid', 'true');
+    field.focus();
+    const label = field.labels[0].textContent;
+    throw new Error(label + ' · ' + error.message);
+  }
+}
+
+function chooseMovement(base, slope, intercept) {
+  const distances = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
+  const horizontal = distances.filter(dx => Number.isFinite(base.h + dx) &&
+    base.h + dx !== base.h && Number.isFinite(intercept - slope * dx));
+  const pairs = horizontal.flatMap(dx => distances.map(dy => [dx, dy]))
+    .filter(([dx, dy]) => dx !== previousPair?.[0] || dy !== previousPair?.[1]);
+  if (!pairs.length) throw new Error('평행이동을 계산할 수 있도록 분모의 숫자 범위를 줄여 주세요.');
+  return pairs[Math.floor(Math.random() * pairs.length)];
+}
+
+function clearAnswers() {
+  for (const {field} of questions) field.value = '';
+  clearFeedback();
+}
+
+function clearFeedback() {
+  answerChecked = false;
+  quizFeedback.hidden = true;
+  for (const {field, result} of questions) {
+    field.removeAttribute('aria-invalid');
+    delete result.dataset.result;
+    result.textContent = '';
+  }
+}
+
+function applyTranslation(generateQuestion) {
+  pauseTranslation();
+  try {
+    const numerator = readTranslationField(numeratorField, value => {
+      const number = parseScalar(value);
+      if (number === 0) throw new Error('0이 아닌 숫자를 입력해 주세요.');
+      return number;
+    });
+    const {slope, intercept} = readTranslationField(denominatorField, parseDenominator);
+    const base = {a: numerator / slope, h: -intercept / slope || 0, k: 0};
+    const [dx, dy] = generateQuestion ? chooseMovement(base, slope, intercept) : [0, 0];
+    const target = {a: base.a, h: base.h + dx, k: dy};
+    if (base.a === 0 || !Number.isFinite(base.a)) {
+      throw new Error('분자와 분모의 숫자 범위를 조정해 주세요.');
+    }
+    if (!Number.isFinite(target.h) || !Number.isFinite(intercept - slope * dx) || (dx && target.h === base.h)) {
+      throw new Error('이동량과 분모의 숫자 범위를 조정해 주세요.');
+    }
+    const stages = [dx !== 0 && 'h', dy !== 0 && 'k'].filter(Boolean);
+    translation = {base, target, stages, numerator, slope, intercept, dx, dy};
+  } catch (error) {
+    shiftError.textContent = error.message;
+    shiftError.hidden = false;
+    return;
+  }
+
+  pendingChanges = false;
+  for (const field of [numeratorField, denominatorField]) field.removeAttribute('aria-invalid');
+  shiftError.hidden = true;
+  clearAnswers();
+  quizForm.hidden = !generateQuestion;
+  if (generateQuestion) {
+    previousPair = [translation.dx, translation.dy];
+    showTargetFormula();
+  }
+  resetMovement();
+  resizeTranslation();
+  updatePlayback();
+}
+
+shiftForm.addEventListener('submit', event => {
+  event.preventDefault();
+  applyTranslation(true);
+});
+shiftForm.addEventListener('input', event => {
+  event.target.removeAttribute('aria-invalid');
+  shiftError.hidden = true;
+  pendingChanges = true;
+  quizForm.hidden = true;
+  clearAnswers();
+  pauseTranslation();
+  if (translation) resetMovement();
+  renderTranslation();
+  updatePlayback();
+});
+
+quizForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (quizForm.hidden || pendingChanges) return;
+  clearFeedback();
+  let invalidField = null;
+  let correctCount = 0;
+  for (const {field, result, axis} of questions) {
+    let value;
+    try {
+      value = parseScalar(field.value);
+    } catch {
+      field.setAttribute('aria-invalid', 'true');
+      result.textContent = '숫자를 입력하세요.';
+      result.dataset.result = 'incorrect';
+      invalidField ??= field;
+      continue;
+    }
+    const correct = value === translation[axis];
+    correctCount += Number(correct);
+    result.textContent = correct ? '맞았어요' : '틀렸어요';
+    result.dataset.result = correct ? 'correct' : 'incorrect';
+  }
+  answerChecked = !invalidField;
+  quizFeedback.hidden = false;
+  quizFeedback.textContent = invalidField ? '두 칸에 이동값을 모두 적어 주세요.'
+    : correctCount === questions.length ? '두 축 모두 맞았어요. 버튼으로 이동을 확인하세요.'
+    : '이동값을 다시 적어 보거나, 버튼으로 실제 이동을 확인하세요.';
+  invalidField?.focus();
+  renderTranslation();
+  updatePlayback();
+});
+
+quizForm.addEventListener('input', () => {
+  if (answerChecked) {
+    pauseTranslation();
+    resetMovement();
+  }
+  clearFeedback();
+  renderTranslation();
+  updatePlayback();
+});
+
+function runMovement(queue, mode) {
+  const [axis, ...remaining] = queue;
+  const initial = axisProgress[axis];
+  let startedAt;
+  function frame(now) {
+    startedAt ??= now;
+    axisProgress[axis] = Math.min(1, initial + (now - startedAt) / 1600);
+    if (axisProgress[axis] < 1) {
+      animation.frameId = requestAnimationFrame(frame);
+    } else if (remaining.length) {
+      runMovement(remaining, mode);
+    } else {
+      animation = null;
+    }
+    renderTranslation();
+    updatePlayback();
+  }
+  animation = {mode, axis, frameId: requestAnimationFrame(frame)};
+  updatePlayback();
+}
+
+for (const [axis, info] of Object.entries(axes)) {
+  info.button.addEventListener('click', () => {
+    if (animation) {
+      pauseTranslation();
+      renderTranslation();
+      return;
+    }
+    if (!translation.stages.includes(axis)) {
+      axisProgress[axis] = 1;
+      renderTranslation();
+      updatePlayback();
+      return;
+    }
+    if (overallProgress() === 0) seekOrder = [axis, ...seekOrder.filter(item => item !== axis)];
+    runMovement([axis], axis);
+  });
+}
+
+shiftPlay.addEventListener('click', () => {
+  if (animation) {
+    pauseTranslation();
+    renderTranslation();
+    return;
+  }
+  if (overallProgress() === 1) resetMovement();
+  const remaining = seekOrder.filter(axis => axisProgress[axis] < 1);
+  if (remaining.length) runMovement(remaining, 'all');
+});
+shiftReset.addEventListener('click', () => {
+  pauseTranslation();
+  resetMovement();
+  renderTranslation();
+  updatePlayback();
+});
+slider.addEventListener('input', () => {
+  pauseTranslation();
+  const position = Number(slider.value) / 100 * seekOrder.length;
+  for (const [index, axis] of seekOrder.entries()) {
+    axisProgress[axis] = Math.max(0, Math.min(1, position - index));
+  }
+  renderTranslation();
+  updatePlayback();
+});
+
+function selectTab(tab) {
+  const shiftSelected = tab === shiftTab;
+  for (const button of [plotTab, shiftTab]) {
+    button.tabIndex = button === tab ? 0 : -1;
+    button.setAttribute('aria-selected', String(button === tab));
+  }
+  plotPanel.hidden = shiftSelected;
+  shiftPanel.hidden = !shiftSelected;
+  if (shiftSelected) resizeTranslation();
+  else {
+    pauseTranslation();
+    resize();
+  }
+}
+
+for (const tab of [plotTab, shiftTab]) {
+  tab.addEventListener('click', () => selectTab(tab));
+  tab.addEventListener('keydown', event => {
+    const destination = {Home: plotTab, End: shiftTab,
+      ArrowLeft: tab === plotTab ? shiftTab : plotTab,
+      ArrowRight: tab === plotTab ? shiftTab : plotTab}[event.key];
+    if (!destination) return;
+    event.preventDefault();
+    selectTab(destination);
+    destination.focus();
+  });
+}
+
+applyTranslation(false);
+observePlane(shiftCanvas, resizeTranslation);
+</script>
+</body>
+</html>
