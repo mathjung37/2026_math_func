@@ -54,7 +54,14 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:cro
 .tabs{display:flex;gap:8px;flex-wrap:wrap}
 .tabs button[aria-selected="true"]{background:#174dd4;border-color:#174dd4;color:#fff}
 .workspace{display:flex;flex-direction:column;flex:1;min-height:0;gap:10px}
-#translation-plane{cursor:default}
+#translation-plane,#application-plane{cursor:default}
+#application-form{display:grid;gap:12px}
+.application-expression{display:flex;align-items:center;flex-wrap:wrap;gap:.35em;font-size:1rem;font-weight:700}
+.application-expression .fraction{min-width:4ch}
+.application-expression input{width:4.5ch;padding:4px;text-align:center;border:1px solid #8298b7;border-radius:6px;font:inherit;color:inherit}
+.application-expression input[aria-invalid="true"]{border-color:#a73118}
+#application-feedback{margin:0}
+@media(max-width:680px){#application-panel .controls{order:-1}}
 .translation-controls{max-height:100%;overflow:auto}
 .translation-controls form{display:grid;gap:10px}
 .translation-controls .equation{margin-top:4px}
@@ -118,6 +125,7 @@ output{font-variant-numeric:tabular-nums}
 <div class="tabs" role="tablist" aria-label="좌표평면 도구">
 <button id="plot-tab" role="tab" aria-selected="true" aria-controls="plot-panel">점 찍기</button>
 <button id="shift-tab" role="tab" aria-selected="false" aria-controls="shift-panel" tabindex="-1">유리함수 평행이동</button>
+<button id="application-tab" role="tab" aria-selected="false" aria-controls="application-panel" tabindex="-1">유리함수의 응용</button>
 </div>
 </header>
 <p id="preview-note" class="preview-note">그래프와 버튼을 사용하려면 JavaScript를 실행할 수 있는 환경에서 HTML 파일을 열어 주세요.</p>
@@ -217,6 +225,47 @@ output{font-variant-numeric:tabular-nums}
 <span><i class="curve" aria-hidden="true"></i>이동 중인 함수</span>
 <span><i class="base-asymptote" aria-hidden="true"></i>기본 점근선</span>
 <span><i class="asymptote-line" aria-hidden="true"></i>현재 점근선</span>
+</div>
+</aside>
+</main>
+</section>
+<section class="workspace" id="application-panel" role="tabpanel" aria-labelledby="application-tab" hidden>
+<main>
+<div class="plane-wrap"><div class="plane-placeholder" aria-hidden="true"><span class="origin">0</span><span class="axis-x">x</span><span class="axis-y">y</span></div><canvas id="application-plane" aria-label="유리함수의 응용 좌표평면" aria-describedby="application-summary"></canvas></div>
+<aside class="controls translation-controls" aria-label="유리함수의 응용 문제">
+<form id="application-form">
+<fieldset>
+<legend>주어진 함수</legend>
+<div class="application-expression" id="application-original" role="math">
+<span>y =</span>
+<span class="fraction"><span id="application-numerator"></span><span id="application-denominator"></span></span>
+</div>
+</fieldset>
+<fieldset>
+<legend>표준형의 빈칸 채우기</legend>
+<div class="application-expression">
+<span>y =</span>
+<span class="fraction"><span id="application-k"></span><span>x − (<input id="application-p" type="text" aria-label="p 값" maxlength="16" autocomplete="off">)</span></span>
+<span>+ (<input id="application-q" type="text" aria-label="q 값" maxlength="16" autocomplete="off">)</span>
+</div>
+</fieldset>
+<fieldset>
+<legend>점근선의 빈칸 채우기</legend>
+<div class="axis-fields">
+<div class="axis-field"><label for="application-x">x =</label><input id="application-x" type="text" maxlength="16" autocomplete="off" aria-label="수직 점근선 x의 값"></div>
+<div class="axis-field"><label for="application-y">y =</label><input id="application-y" type="text" maxlength="16" autocomplete="off" aria-label="수평 점근선 y의 값"></div>
+</div>
+</fieldset>
+<div class="graph-actions">
+<button class="primary" type="submit">그래프 그리기</button>
+<button id="application-next" type="button">다음 문제</button>
+</div>
+<p class="hint quiz-answer-result" id="application-feedback" role="status"></p>
+</form>
+<p class="hint" id="application-summary" hidden></p>
+<div class="legend">
+<span><i class="curve" aria-hidden="true"></i>함수 그래프</span>
+<span><i class="asymptote-line" aria-hidden="true"></i>점근선</span>
 </div>
 </aside>
 </main>
@@ -903,28 +952,27 @@ function resetMovement() {
   seekOrder = [...translation.stages];
 }
 
+function drawReciprocal(context, view, {a, h, k}, curve, dash, lineWidth) {
+  const {width, height, centerX, centerY, unit} = view;
+  const x = centerX + h * unit;
+  const y = centerY - k * unit;
+  context.strokeStyle = dash;
+  context.lineWidth = lineWidth;
+  context.setLineDash([9, 6]);
+  line(x, 0, x, height, context);
+  line(0, y, width, y, context);
+  context.setLineDash([]);
+  drawGraph(context, view, value => a / (value - h) + k, curve, h);
+}
+
 function renderTranslation() {
   if (!translation || !translationView || shiftPanel.hidden) return;
   const view = translationView;
-  const {width, height, centerX, centerY, unit} = view;
   const {base, stages} = translation;
   const current = currentTranslation();
   drawGrid(shiftCtx, view);
-
-  function drawReciprocal({a, h, k}, curve, dash, lineWidth) {
-    shiftCtx.strokeStyle = dash;
-    shiftCtx.lineWidth = lineWidth;
-    shiftCtx.setLineDash([9, 6]);
-    const x = centerX + h * unit;
-    const y = centerY - k * unit;
-    line(x, 0, x, height, shiftCtx);
-    line(0, y, width, y, shiftCtx);
-    shiftCtx.setLineDash([]);
-    drawGraph(shiftCtx, view, xValue => a / (xValue - h) + k, curve, h);
-  }
-
-  drawReciprocal(base, '#64748b', '#7a8799', 1.8);
-  drawReciprocal(current, '#ba3025', '#0067d9', 2.5);
+  drawReciprocal(shiftCtx, view, base, '#64748b', '#7a8799', 1.8);
+  drawReciprocal(shiftCtx, view, current, '#ba3025', '#0067d9', 2.5);
   const progress = overallProgress();
   slider.value = String(progress * 100);
   const answers = Object.entries(axes)
@@ -950,30 +998,33 @@ function renderTranslation() {
   shiftAsymptotes.textContent = '현재 점근선 x = ' + formatNumber(current.h) + ' · y = ' + formatNumber(current.k);
 }
 
-function resizeTranslation() {
-  if (!shiftCtx || shiftPanel.hidden || !translation) return;
-  const {width, height} = shiftCanvas.getBoundingClientRect();
+function reciprocalView(canvas, context, models) {
+  const {width, height} = canvas.getBoundingClientRect();
   if (!width || !height) return;
   const dpr = window.devicePixelRatio || 1;
-  shiftCanvas.width = Math.round(width * dpr);
-  shiftCanvas.height = Math.round(height * dpr);
-  shiftCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  const {base, target} = translation;
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  context.setTransform(dpr, 0, 0, dpr, 0, 0);
   const centerX = width / 2;
   const centerY = height / 2;
-  const margin = Math.max(2.5, Math.sqrt(Math.max(Math.abs(base.a), Math.abs(target.a))));
-  const extentX = Math.max(6, Math.abs(base.h), Math.abs(target.h)) + margin;
-  const extentY = Math.max(5, Math.abs(base.k), Math.abs(target.k)) + margin;
+  const margin = Math.max(2.5, Math.sqrt(Math.max(0, ...models.map(model => Math.abs(model.a)))));
+  const extentX = Math.max(6, ...models.map(model => Math.abs(model.h))) + margin;
+  const extentY = Math.max(5, ...models.map(model => Math.abs(model.k))) + margin;
   const unit = Math.min(62, Math.max(1, centerX - 14) / extentX, Math.max(1, centerY - 14) / extentY);
   const magnitude = Math.max(1, 25 / unit);
   const power = 10 ** Math.floor(Math.log10(magnitude));
   const gridStep = [1, 2, 5, 10].find(step => step * power >= magnitude) * power;
-  translationView = {
+  return {
     width, height, centerX, centerY, unit, gridStep,
     limitX: Math.floor((centerX - 3) / (unit * gridStep / 2)),
     limitY: Math.floor((centerY - 3) / (unit * gridStep / 2))
   };
+}
+
+function resizeTranslation() {
+  if (!shiftCtx || shiftPanel.hidden || !translation) return;
+  translationView = reciprocalView(shiftCanvas, shiftCtx, [translation.base, translation.target]);
+  if (!translationView) return;
   renderTranslation();
   shiftCanvas.parentElement.classList.add('plane-ready');
 }
@@ -1199,33 +1250,135 @@ slider.addEventListener('input', () => {
   updatePlayback();
 });
 
-function selectTab(tab) {
-  const shiftSelected = tab === shiftTab;
-  for (const button of [plotTab, shiftTab]) {
-    button.tabIndex = button === tab ? 0 : -1;
-    button.setAttribute('aria-selected', String(button === tab));
-  }
-  plotPanel.hidden = shiftSelected;
-  shiftPanel.hidden = !shiftSelected;
-  if (shiftSelected) resizeTranslation();
-  else {
-    pauseTranslation();
-    resize();
-  }
+const applicationTab = document.querySelector('#application-tab');
+const applicationPanel = document.querySelector('#application-panel');
+const applicationCanvas = document.querySelector('#application-plane');
+const applicationContext = applicationCanvas.getContext('2d');
+const applicationForm = document.querySelector('#application-form');
+const applicationFeedback = document.querySelector('#application-feedback');
+const applicationSummary = document.querySelector('#application-summary');
+const applicationFields = ['p', 'q', 'x', 'y'].map(name => document.querySelector('#application-' + name));
+const applicationProblems = [
+  {a: 2, b: 5, c: 1, d: 1},
+  {a: 3, b: -7, c: 1, d: -2},
+  {a: -1, b: 4, c: 1, d: 3},
+  {a: 4, b: 1, c: 2, d: -1},
+  {a: 3, b: 4, c: 2, d: 1},
+  {a: -2, b: -1, c: 1, d: -3}
+].map(({a, b, c, d}) => ({
+  numerator: linearExpression(a, b),
+  denominator: linearExpression(c, d),
+  model: {a: (b * c - a * d) / (c * c), h: -d / c, k: a / c},
+}));
+let applicationIndex = 0;
+let applicationGraphShown = false;
+
+function linearExpression(slope, intercept) {
+  const coefficient = slope === 1 ? '' : slope === -1 ? '−' : String(slope).replace('-', '−');
+  const offset = intercept < 0 ? ' − ' + Math.abs(intercept) : ' + ' + intercept;
+  return coefficient + 'x' + (intercept === 0 ? '' : offset);
 }
 
-for (const tab of [plotTab, shiftTab]) {
-  tab.addEventListener('click', () => selectTab(tab));
-  tab.addEventListener('keydown', event => {
-    const destination = {Home: plotTab, End: shiftTab,
-      ArrowLeft: tab === plotTab ? shiftTab : plotTab,
-      ArrowRight: tab === plotTab ? shiftTab : plotTab}[event.key];
-    if (!destination) return;
+function renderApplication() {
+  if (applicationPanel.hidden || !applicationContext) return;
+  const {model} = applicationProblems[applicationIndex];
+  const view = reciprocalView(applicationCanvas, applicationContext, applicationGraphShown ? [model] : []);
+  if (!view) return;
+  drawGrid(applicationContext, view);
+  if (applicationGraphShown) drawReciprocal(applicationContext, view, model, '#ba3025', '#0067d9', 2.5);
+  applicationCanvas.parentElement.classList.add('plane-ready');
+}
+
+function clearApplicationFeedback() {
+  applicationFeedback.textContent = '';
+  delete applicationFeedback.dataset.result;
+}
+
+function loadApplicationProblem() {
+  const {numerator, denominator, model} = applicationProblems[applicationIndex];
+  document.querySelector('#application-numerator').textContent = numerator;
+  document.querySelector('#application-denominator').textContent = denominator;
+  document.querySelector('#application-original').setAttribute('aria-label', 'y = (' + numerator + ') / (' + denominator + ')');
+  document.querySelector('#application-k').textContent = formatNumber(model.a).replace('-', '−');
+  for (const field of applicationFields) {
+    field.value = '';
+    field.removeAttribute('aria-invalid');
+  }
+  clearApplicationFeedback();
+  applicationGraphShown = false;
+  applicationSummary.hidden = true;
+  renderApplication();
+}
+
+applicationForm.addEventListener('input', event => {
+  event.target.removeAttribute('aria-invalid');
+  clearApplicationFeedback();
+});
+
+applicationForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const {model} = applicationProblems[applicationIndex];
+  const expected = [model.h, model.k, model.h, model.k];
+  const incorrect = applicationFields.filter((field, index) => {
+    let matches = false;
+    try {
+      matches = Math.abs(parseScalar(field.value) - expected[index]) < 1e-8;
+    } catch {
+      // Empty and malformed answers are marked for correction.
+    }
+    field.setAttribute('aria-invalid', String(!matches));
+    return !matches;
+  });
+
+  applicationGraphShown = true;
+  applicationFeedback.dataset.result = incorrect.length ? 'incorrect' : 'correct';
+  applicationFeedback.textContent = incorrect.length
+    ? '표시된 빈칸을 그래프와 비교해 보세요.'
+    : '정답입니다. 그래프와 점근선을 표시했습니다.';
+  applicationSummary.hidden = false;
+  applicationSummary.textContent = '점근선 x = ' + formatNumber(model.h) + ', y = ' + formatNumber(model.k);
+  renderApplication();
+});
+
+document.querySelector('#application-next').addEventListener('click', () => {
+  applicationIndex = (applicationIndex + 1) % applicationProblems.length;
+  loadApplicationProblem();
+  applicationFields[0].focus();
+});
+
+const tabs = [
+  {button: plotTab, panel: plotPanel, resize},
+  {button: shiftTab, panel: shiftPanel, resize: resizeTranslation},
+  {button: applicationTab, panel: applicationPanel, resize: renderApplication}
+];
+
+function selectTab(selected) {
+  if (selected.button !== shiftTab) pauseTranslation();
+  for (const tab of tabs) {
+    const active = tab === selected;
+    tab.button.tabIndex = active ? 0 : -1;
+    tab.button.setAttribute('aria-selected', String(active));
+    tab.panel.hidden = !active;
+  }
+  selected.resize();
+}
+
+for (const [index, tab] of tabs.entries()) {
+  tab.button.addEventListener('click', () => selectTab(tab));
+  tab.button.addEventListener('keydown', event => {
+    const nextIndex = {Home: 0, End: tabs.length - 1,
+      ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length}[event.key];
+    if (nextIndex === undefined) return;
     event.preventDefault();
+    const destination = tabs[nextIndex];
     selectTab(destination);
-    destination.focus();
+    destination.button.focus();
   });
 }
+
+loadApplicationProblem();
+observePlane(applicationCanvas, renderApplication);
 
 applyTranslation(false);
 observePlane(shiftCanvas, resizeTranslation);
