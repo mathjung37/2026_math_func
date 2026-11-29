@@ -1260,11 +1260,9 @@ const applicationSummary = document.querySelector('#application-summary');
 const applicationFields = ['p', 'q', 'x', 'y'].map(name => document.querySelector('#application-' + name));
 const applicationProblems = [
   {a: 2, b: -1, c: 1, d: -1},
-  {a: 3, b: -7, c: 1, d: -2},
-  {a: -1, b: 4, c: 1, d: 3},
-  {a: 4, b: 1, c: 2, d: -1},
-  {a: 3, b: 4, c: 2, d: 1},
-  {a: -2, b: -1, c: 1, d: -3}
+  {a: 3, b: 5, c: 1, d: 1},
+  {a: 4, b: 3, c: 1, d: 2},
+  {a: 2, b: -5, c: -1, d: 2}
 ].map(({a, b, c, d}) => ({
   numerator: linearExpression(a, b),
   denominator: linearExpression(c, d),
@@ -1275,6 +1273,7 @@ let applicationGraphShown = false;
 
 function linearExpression(slope, intercept) {
   const coefficient = slope === 1 ? '' : slope === -1 ? '−' : String(slope).replace('-', '−');
+  if (slope < 0 && intercept > 0) return intercept + ' − ' + (slope === -1 ? '' : -slope) + 'x';
   const offset = intercept < 0 ? ' − ' + Math.abs(intercept) : ' + ' + intercept;
   return coefficient + 'x' + (intercept === 0 ? '' : offset);
 }
