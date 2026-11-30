@@ -59,6 +59,7 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:cro
 .application-expression{display:flex;align-items:center;flex-wrap:wrap;gap:.35em;font-size:1rem;font-weight:700}
 .application-expression .fraction{min-width:4ch}
 .application-expression input{width:4.5ch;padding:4px;text-align:center;border:1px solid #8298b7;border-radius:6px;font:inherit;color:inherit}
+.application-expression .fraction input{width:8ch}
 .application-expression input[aria-invalid="true"]{border-color:#a73118}
 #application-feedback{margin:0}
 @media(max-width:680px){#application-panel .controls{order:-1}}
@@ -82,7 +83,7 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:cro
 .axis-field label{display:block;margin-bottom:3px}
 .target-preview{margin-top:7px;font-size:.875rem;overflow-wrap:anywhere}
 .target-preview .fraction{margin-right:.15em}
-#quiz-form{margin-top:12px}
+#target-formula,#quiz-form{margin-top:12px}
 .quiz-answer-result{font-size:.875rem;font-weight:700;min-height:1.25em;overflow-wrap:anywhere}
 .quiz-answer-result[data-result="correct"]{color:#166534}
 .quiz-answer-result[data-result="incorrect"]{color:#a73118}
@@ -181,18 +182,27 @@ output{font-variant-numeric:tabular-nums}
 </div>
 <p class="hint" id="denominator-hint">분모 예시 <code>x</code>, <code>x-2</code>, <code>2x+1</code></p>
 </fieldset>
-<button type="submit">새 문제 만들기</button>
+<fieldset>
+<legend>이동값 직접 입력</legend>
+<div class="axis-fields">
+<div class="axis-field"><label for="direct-x-offset">x축 이동</label><input id="direct-x-offset" type="text" value="0" maxlength="40" autocomplete="off" aria-describedby="direct-shift-hint shift-error"></div>
+<div class="axis-field"><label for="direct-y-offset">y축 이동</label><input id="direct-y-offset" type="text" value="0" maxlength="40" autocomplete="off" aria-describedby="direct-shift-hint shift-error"></div>
+</div>
+<p class="hint" id="direct-shift-hint">오른쪽·위는 양수, 왼쪽·아래는 음수로 쓰세요.</p>
+</fieldset>
+<button type="submit" class="primary">이동값 적용</button>
+<button id="shift-new-question" type="submit">새 문제 만들기</button>
 <p class="error" id="shift-error" role="alert" hidden></p>
 </form>
-<form id="quiz-form" hidden>
-<fieldset>
+<fieldset id="target-formula" hidden>
 <legend>변형 함수</legend>
-<output class="target-preview" id="target-preview" aria-label="문제의 변형 함수">
+<output class="target-preview" id="target-preview" aria-label="변형 함수">
 <span>y =</span>
 <span class="fraction"><span id="target-numerator"></span><span id="target-denominator"></span></span>
 <span id="target-offset"></span>
 </output>
 </fieldset>
+<form id="quiz-form" hidden>
 <fieldset>
 <legend>이동값 쓰기</legend>
 <p class="hint" id="answer-hint">오른쪽·위는 양수, 왼쪽·아래는 음수로 쓰세요.</p>
@@ -245,7 +255,10 @@ output{font-variant-numeric:tabular-nums}
 <legend>표준형의 빈칸 채우기</legend>
 <div class="application-expression">
 <span>y =</span>
-<span class="fraction"><span id="application-k"></span><span>x − (<input id="application-p" type="text" aria-label="p 값" maxlength="16" autocomplete="off">)</span></span>
+<span class="fraction">
+<span><input id="application-standard-numerator" type="text" aria-label="표준형의 분자" maxlength="40" autocomplete="off"></span>
+<span><input id="application-standard-denominator" type="text" aria-label="표준형의 분모 전체" maxlength="80" spellcheck="false" autocomplete="off"></span>
+</span>
 <span>+ (<input id="application-q" type="text" aria-label="q 값" maxlength="16" autocomplete="off">)</span>
 </div>
 </fieldset>
@@ -838,6 +851,10 @@ const shiftCtx = shiftCanvas.getContext('2d');
 const shiftForm = document.querySelector('#shift-form');
 const numeratorField = document.querySelector('#base-numerator');
 const denominatorField = document.querySelector('#base-denominator');
+const directXField = document.querySelector('#direct-x-offset');
+const directYField = document.querySelector('#direct-y-offset');
+const newQuestionButton = document.querySelector('#shift-new-question');
+const targetFormula = document.querySelector('#target-formula');
 const horizontalField = document.querySelector('#horizontal-offset');
 const verticalField = document.querySelector('#vertical-offset');
 const quizForm = document.querySelector('#quiz-form');
@@ -968,7 +985,7 @@ function drawReciprocal(context, view, {a, h, k}, curve, dash, lineWidth) {
 function renderTranslation() {
   if (!translation || !translationView || shiftPanel.hidden) return;
   const view = translationView;
-  const {base, stages} = translation;
+  const {base, stages, mode} = translation;
   const current = currentTranslation();
   drawGrid(shiftCtx, view);
   drawReciprocal(shiftCtx, view, base, '#64748b', '#7a8799', 1.8);
@@ -979,10 +996,11 @@ function renderTranslation() {
     .filter(([axis]) => axisProgress[axis] === 1)
     .map(([axis, info]) => info.label + ' 방향 ' + shiftLabel(axis === 'h' ? translation.dx : translation.dy, ...info.directions));
   const distance = answers.length ? answers.join(' · ')
-    : stages.length && !pendingChanges ? '어느 방향으로, 얼마나 이동할까요?' : '';
+    : mode === 'quiz' && !pendingChanges ? '어느 방향으로, 얼마나 이동할까요?' : '';
   if (shiftDistance.textContent !== distance) shiftDistance.textContent = distance;
-  const phase = pendingChanges || !stages.length ? '기본 함수를 입력하고 새 문제를 만들어 보세요.'
-    : !answerChecked ? '이동값을 적고 정답 확인을 누르세요.'
+  const phase = pendingChanges || mode === 'base' ? '이동값을 적용하거나 새 문제를 만들어 보세요.'
+    : mode === 'manual' && !stages.length ? '두 축의 이동값이 0입니다.'
+    : mode === 'quiz' && !answerChecked ? '이동값을 적고 정답 확인을 누르세요.'
     : animation ? axes[animation.axis].label + ' 방향으로 이동 중'
     : progress === 1 ? '이동 완료'
     : progress === 0 && !answers.length ? '평행이동 버튼을 눌러 확인하세요.'
@@ -1030,11 +1048,12 @@ function resizeTranslation() {
 }
 
 function updatePlayback() {
-  const enabled = answerChecked && !pendingChanges;
+  const enabled = !pendingChanges && (translation?.mode === 'manual' || answerChecked);
   const progress = overallProgress();
   for (const [axis, info] of Object.entries(axes)) {
     const active = animation?.mode === axis;
-    info.button.disabled = !enabled || axisProgress[axis] === 1 || Boolean(animation && !active);
+    info.button.disabled = !enabled || !translation.stages.includes(axis) ||
+      axisProgress[axis] === 1 || Boolean(animation && !active);
     const label = info.label + (active ? ' 이동 일시정지' : ' 평행이동');
     if (info.button.textContent !== label) info.button.textContent = label;
   }
@@ -1087,7 +1106,7 @@ function clearFeedback() {
   }
 }
 
-function applyTranslation(generateQuestion) {
+function applyTranslation(mode) {
   pauseTranslation();
   try {
     const numerator = readTranslationField(numeratorField, value => {
@@ -1097,7 +1116,14 @@ function applyTranslation(generateQuestion) {
     });
     const {slope, intercept} = readTranslationField(denominatorField, parseDenominator);
     const base = {a: numerator / slope, h: -intercept / slope || 0, k: 0};
-    const [dx, dy] = generateQuestion ? chooseMovement(base, slope, intercept) : [0, 0];
+    let dx = 0;
+    let dy = 0;
+    if (mode === 'quiz') {
+      [dx, dy] = chooseMovement(base, slope, intercept);
+    } else if (mode === 'manual') {
+      dx = readTranslationField(directXField, parseScalar);
+      dy = readTranslationField(directYField, parseScalar);
+    }
     const target = {a: base.a, h: base.h + dx, k: dy};
     if (base.a === 0 || !Number.isFinite(base.a)) {
       throw new Error('분자와 분모의 숫자 범위를 조정해 주세요.');
@@ -1106,7 +1132,7 @@ function applyTranslation(generateQuestion) {
       throw new Error('이동량과 분모의 숫자 범위를 조정해 주세요.');
     }
     const stages = [dx !== 0 && 'h', dy !== 0 && 'k'].filter(Boolean);
-    translation = {base, target, stages, numerator, slope, intercept, dx, dy};
+    translation = {base, target, stages, numerator, slope, intercept, dx, dy, mode};
   } catch (error) {
     shiftError.textContent = error.message;
     shiftError.hidden = false;
@@ -1114,14 +1140,15 @@ function applyTranslation(generateQuestion) {
   }
 
   pendingChanges = false;
-  for (const field of [numeratorField, denominatorField]) field.removeAttribute('aria-invalid');
+  for (const field of [numeratorField, denominatorField, directXField, directYField]) {
+    field.removeAttribute('aria-invalid');
+  }
   shiftError.hidden = true;
   clearAnswers();
-  quizForm.hidden = !generateQuestion;
-  if (generateQuestion) {
-    previousPair = [translation.dx, translation.dy];
-    showTargetFormula();
-  }
+  quizForm.hidden = mode !== 'quiz';
+  targetFormula.hidden = mode === 'base';
+  if (mode === 'quiz') previousPair = [translation.dx, translation.dy];
+  if (!targetFormula.hidden) showTargetFormula();
   resetMovement();
   resizeTranslation();
   updatePlayback();
@@ -1129,13 +1156,14 @@ function applyTranslation(generateQuestion) {
 
 shiftForm.addEventListener('submit', event => {
   event.preventDefault();
-  applyTranslation(true);
+  applyTranslation(event.submitter === newQuestionButton ? 'quiz' : 'manual');
 });
 shiftForm.addEventListener('input', event => {
   event.target.removeAttribute('aria-invalid');
   shiftError.hidden = true;
   pendingChanges = true;
   quizForm.hidden = true;
+  targetFormula.hidden = true;
   clearAnswers();
   pauseTranslation();
   if (translation) resetMovement();
@@ -1213,12 +1241,6 @@ for (const [axis, info] of Object.entries(axes)) {
       renderTranslation();
       return;
     }
-    if (!translation.stages.includes(axis)) {
-      axisProgress[axis] = 1;
-      renderTranslation();
-      updatePlayback();
-      return;
-    }
     if (overallProgress() === 0) seekOrder = [axis, ...seekOrder.filter(item => item !== axis)];
     runMovement([axis], axis);
   });
@@ -1257,7 +1279,8 @@ const applicationContext = applicationCanvas.getContext('2d');
 const applicationForm = document.querySelector('#application-form');
 const applicationFeedback = document.querySelector('#application-feedback');
 const applicationSummary = document.querySelector('#application-summary');
-const applicationFields = ['p', 'q', 'x', 'y'].map(name => document.querySelector('#application-' + name));
+const applicationFields = ['standard-numerator', 'standard-denominator', 'q', 'x', 'y']
+  .map(name => document.querySelector('#application-' + name));
 const applicationProblems = [
   {a: 2, b: -1, c: 1, d: -1},
   {a: 3, b: 5, c: 1, d: 1},
@@ -1294,11 +1317,10 @@ function clearApplicationFeedback() {
 }
 
 function loadApplicationProblem() {
-  const {numerator, denominator, model} = applicationProblems[applicationIndex];
+  const {numerator, denominator} = applicationProblems[applicationIndex];
   document.querySelector('#application-numerator').textContent = numerator;
   document.querySelector('#application-denominator').textContent = denominator;
   document.querySelector('#application-original').setAttribute('aria-label', 'y = (' + numerator + ') / (' + denominator + ')');
-  document.querySelector('#application-k').textContent = formatNumber(model.a).replace('-', '−');
   for (const field of applicationFields) {
     field.value = '';
     field.removeAttribute('aria-invalid');
@@ -1317,11 +1339,16 @@ applicationForm.addEventListener('input', event => {
 applicationForm.addEventListener('submit', event => {
   event.preventDefault();
   const {model} = applicationProblems[applicationIndex];
-  const expected = [model.h, model.k, model.h, model.k];
+  const expected = [model.a, -model.h, model.k, model.h, model.k];
   const incorrect = applicationFields.filter((field, index) => {
     let matches = false;
     try {
-      matches = Math.abs(parseScalar(field.value) - expected[index]) < 1e-8;
+      if (field.id === 'application-standard-denominator') {
+        const {slope, intercept} = parseDenominator(field.value);
+        matches = slope === 1 && Math.abs(intercept - expected[index]) < 1e-8;
+      } else {
+        matches = Math.abs(parseScalar(field.value) - expected[index]) < 1e-8;
+      }
     } catch {
       // Empty and malformed answers are marked for correction.
     }
@@ -1379,7 +1406,7 @@ for (const [index, tab] of tabs.entries()) {
 loadApplicationProblem();
 observePlane(applicationCanvas, renderApplication);
 
-applyTranslation(false);
+applyTranslation('base');
 observePlane(shiftCanvas, resizeTranslation);
 </script>
 </body>
