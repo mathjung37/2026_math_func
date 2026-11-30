@@ -97,6 +97,9 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:cro
 .shift-readout{display:grid;gap:3px;margin:10px 0 0;font-size:.875rem;overflow-wrap:anywhere}
 .shift-readout strong{color:#142646}
 .shift-readout output{display:block}
+.asymptote-note{margin-top:6px;padding:9px 10px;border-left:3px solid #0067d9;border-radius:5px;background:#eaf3ff;line-height:1.45}
+.asymptote-note p{margin:0}
+.asymptote-note output{margin-top:5px;font-weight:700}
 .legend .base-curve{background:#64748b;width:17px;height:3px;border-radius:2px}
 .legend .base-asymptote{width:17px;height:0;background:none;border-radius:0;border-top:2px dashed #7a8799}
 @media(max-width:680px){
@@ -229,6 +232,10 @@ output{font-variant-numeric:tabular-nums}
 <output id="shift-phase" for="shift-progress"></output>
 <span id="shift-equation"></span>
 <span id="shift-asymptotes"></span>
+<div class="asymptote-note">
+<p><strong>평행이동한 만큼 점근선도 이동합니다.</strong> 기본 점근선이 <var>x</var> = 0, <var>y</var> = 0이면 x축 방향 이동값이 새 점근선 <var>x</var>의 값, y축 방향 이동값이 새 점근선 <var>y</var>의 값입니다. 기본 점근선의 값이 0이 아니면 그 값에 이동값을 더합니다.</p>
+<output id="shift-asymptote-examples" hidden></output>
+</div>
 </div>
 <div class="legend">
 <span><i class="base-curve" aria-hidden="true"></i>기본 함수</span>
@@ -878,6 +885,7 @@ const shiftDistance = document.querySelector('#shift-distance');
 const shiftPhase = document.querySelector('#shift-phase');
 const shiftEquation = document.querySelector('#shift-equation');
 const shiftAsymptotes = document.querySelector('#shift-asymptotes');
+const shiftAsymptoteExamples = document.querySelector('#shift-asymptote-examples');
 
 const numberLiteral = /(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/.source;
 const scalarPattern = new RegExp('^([+-]?' + numberLiteral + ')(?:/([+-]?' + numberLiteral + '))?$');
@@ -992,9 +1000,9 @@ function renderTranslation() {
   drawReciprocal(shiftCtx, view, current, '#ba3025', '#0067d9', 2.5);
   const progress = overallProgress();
   slider.value = String(progress * 100);
-  const answers = Object.entries(axes)
-    .filter(([axis]) => axisProgress[axis] === 1)
-    .map(([axis, info]) => info.label + ' 방향 ' + shiftLabel(axis === 'h' ? translation.dx : translation.dy, ...info.directions));
+  const completedAxes = Object.entries(axes).filter(([axis]) => axisProgress[axis] === 1);
+  const answers = completedAxes.map(([axis, info]) =>
+    info.label + ' 방향 ' + shiftLabel(axis === 'h' ? translation.dx : translation.dy, ...info.directions));
   const distance = answers.length ? answers.join(' · ')
     : mode === 'quiz' && !pendingChanges ? '어느 방향으로, 얼마나 이동할까요?' : '';
   if (shiftDistance.textContent !== distance) shiftDistance.textContent = distance;
@@ -1014,6 +1022,17 @@ function renderTranslation() {
   shiftEquation.textContent = '현재 함수 y = ' + formula.numerator + '/' + denominator +
     (formula.offset ? ' ' + formula.offset : '');
   shiftAsymptotes.textContent = '현재 점근선 x = ' + formatNumber(current.h) + ' · y = ' + formatNumber(current.k);
+  const example = completedAxes.map(([axis]) => {
+    const variable = axis === 'h' ? 'x' : 'y';
+    const offset = axis === 'h' ? translation.dx : translation.dy;
+    const signed = value => formatNumber(value).replace(/^-/, '−');
+    const calculation = base[axis] === 0 ? '' :
+      signed(base[axis]) + (offset < 0 ? ' − ' : ' + ') + formatNumber(Math.abs(offset)) + ' = ';
+    return variable + '축 방향 이동값 ' + signed(offset) + ' → 점근선 ' +
+      variable + ' = ' + calculation + signed(current[axis]);
+  }).join(' · ');
+  if (shiftAsymptoteExamples.textContent !== example) shiftAsymptoteExamples.textContent = example;
+  shiftAsymptoteExamples.hidden = !example;
 }
 
 function reciprocalView(canvas, context, models) {
