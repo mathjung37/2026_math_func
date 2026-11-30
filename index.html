@@ -107,8 +107,8 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:cro
 .shift-readout strong{color:#142646}
 .shift-readout output{display:block}
 .asymptote-note{margin-top:6px;padding:9px 10px;border-left:3px solid #0067d9;border-radius:5px;background:#eaf3ff;line-height:1.45}
-.asymptote-note p{margin:0}
-.asymptote-note output{margin-top:5px;font-weight:700}
+.asymptote-note p{margin:3px 0 0}
+.asymptote-note output{margin-top:5px;padding-top:5px;border-top:1px solid #c7dbf5;font-weight:700;white-space:pre-line}
 .legend .base-curve{background:#64748b;width:17px;height:3px;border-radius:2px}
 .legend .base-asymptote{width:17px;height:0;background:none;border-radius:0;border-top:2px dashed #7a8799}
 @media(max-width:680px){
@@ -242,7 +242,8 @@ output{font-variant-numeric:tabular-nums}
 <span id="shift-equation"></span>
 <span id="shift-asymptotes"></span>
 <div class="asymptote-note">
-<p><strong>평행이동한 만큼 점근선도 이동합니다.</strong> 기본 점근선이 <var>x</var> = 0, <var>y</var> = 0이면 x축 방향 이동값이 새 점근선 <var>x</var>의 값, y축 방향 이동값이 새 점근선 <var>y</var>의 값입니다. 기본 점근선의 값이 0이 아니면 그 값에 이동값을 더합니다.</p>
+<strong>점근선도 함께 이동해요</strong>
+<p>새 점근선 값 = 기본값 + 이동값</p>
 <output id="shift-asymptote-examples" hidden></output>
 </div>
 </div>
@@ -1045,9 +1046,9 @@ function renderTranslation() {
     const signed = value => formatNumber(value).replace(/^-/, '−');
     const calculation = base[axis] === 0 ? '' :
       signed(base[axis]) + (offset < 0 ? ' − ' : ' + ') + formatNumber(Math.abs(offset)) + ' = ';
-    return variable + '축 방향 이동값 ' + signed(offset) + ' → 점근선 ' +
+    return variable + '축 이동 ' + signed(offset) + ' → ' +
       variable + ' = ' + calculation + signed(current[axis]);
-  }).join(' · ');
+  }).join('\n');
   if (shiftAsymptoteExamples.textContent !== example) shiftAsymptoteExamples.textContent = example;
   shiftAsymptoteExamples.hidden = !example;
 }
