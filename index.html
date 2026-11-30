@@ -55,6 +55,15 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:cro
 .tabs button[aria-selected="true"]{background:#174dd4;border-color:#174dd4;color:#fff}
 .workspace{display:flex;flex-direction:column;flex:1;min-height:0;gap:10px}
 #translation-plane,#application-plane{cursor:default}
+#application-panel{position:relative}
+#application-ink{z-index:2;pointer-events:none}
+#application-ink.is-writing{pointer-events:auto;touch-action:none}
+.application-pen-controls{position:fixed;z-index:3;display:flex;align-items:center;gap:6px;max-width:calc(100% - 32px);right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom))}
+.application-pen-actions{display:flex;gap:6px;padding:4px;border:1px solid #c1cde0;border-radius:12px;background:#f2f6fe}
+.application-pen-actions button{padding-inline:8px}
+#application-pen{display:grid;place-items:center;width:52px;height:52px;flex:none;border:3px solid #fff;border-radius:50%;background:#174dd4;box-shadow:0 2px 10px #14264640;font-size:1.35rem;padding:0}
+#application-pen[aria-pressed="true"]{background:#142646;box-shadow:0 0 0 3px #79a7ff}
+@media(max-width:680px){#application-panel{padding-bottom:58px}}
 #application-form{display:grid;gap:12px}
 .application-expression{display:flex;align-items:center;flex-wrap:wrap;gap:.35em;font-size:1rem;font-weight:700}
 .application-expression .fraction{min-width:4ch}
@@ -289,6 +298,14 @@ output{font-variant-numeric:tabular-nums}
 </div>
 </aside>
 </main>
+<canvas id="application-ink" aria-hidden="true"></canvas>
+<div class="application-pen-controls" role="group" aria-label="손글씨 도구">
+<div class="application-pen-actions" id="application-pen-actions" hidden>
+<button id="application-ink-undo" type="button" disabled>되돌리기</button>
+<button id="application-ink-clear" type="button" disabled>모두 지우기</button>
+</div>
+<button id="application-pen" type="button" aria-label="연필로 쓰기" aria-pressed="false" aria-controls="application-pen-actions" title="연필로 쓰기"><span aria-hidden="true">✏️</span></button>
+</div>
 </section>
 <script>
 const canvas = document.querySelector('#plane');
@@ -1296,6 +1313,12 @@ const applicationPanel = document.querySelector('#application-panel');
 const applicationCanvas = document.querySelector('#application-plane');
 const applicationContext = applicationCanvas.getContext('2d');
 const applicationForm = document.querySelector('#application-form');
+const applicationInk = document.querySelector('#application-ink');
+const inkContext = applicationInk.getContext('2d');
+const applicationPen = document.querySelector('#application-pen');
+const penActions = document.querySelector('#application-pen-actions');
+const inkUndo = document.querySelector('#application-ink-undo');
+const inkClear = document.querySelector('#application-ink-clear');
 const applicationFeedback = document.querySelector('#application-feedback');
 const applicationSummary = document.querySelector('#application-summary');
 const applicationFields = ['standard-numerator', 'standard-denominator', 'q', 'x', 'y']
@@ -1312,6 +1335,9 @@ const applicationProblems = [
 }));
 let applicationIndex = 0;
 let applicationGraphShown = false;
+const applicationNotes = applicationProblems.map(() => []);
+let inkView = null;
+let activeStroke = null;
 
 function linearExpression(slope, intercept) {
   const coefficient = slope === 1 ? '' : slope === -1 ? '−' : String(slope).replace('-', '−');
@@ -1329,6 +1355,117 @@ function renderApplication() {
   if (applicationGraphShown) drawReciprocal(applicationContext, view, model, '#ba3025', '#0067d9', 2.5);
   applicationCanvas.parentElement.classList.add('plane-ready');
 }
+
+function paintInkSegment(from, to) {
+  const {width, height} = inkView;
+  inkContext.beginPath();
+  if (from.x === to.x && from.y === to.y) {
+    inkContext.arc(to.x * width, to.y * height, 1.5, 0, 2 * Math.PI);
+    inkContext.fill();
+  } else {
+    inkContext.moveTo(from.x * width, from.y * height);
+    inkContext.lineTo(to.x * width, to.y * height);
+    inkContext.stroke();
+  }
+}
+
+function renderApplicationInk() {
+  if (!inkContext || applicationPanel.hidden) return;
+  const {width, height} = applicationInk.getBoundingClientRect();
+  if (!width || !height) return;
+  const dpr = window.devicePixelRatio || 1;
+  applicationInk.width = Math.round(width * dpr);
+  applicationInk.height = Math.round(height * dpr);
+  inkContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+  inkContext.fillStyle = inkContext.strokeStyle = '#174dd4';
+  inkContext.lineWidth = 3;
+  inkContext.lineCap = 'round';
+  inkView = {width, height};
+
+  const strokes = applicationNotes[applicationIndex];
+  for (const stroke of strokes) {
+    paintInkSegment(stroke[0], stroke[0]);
+    for (let i = 1; i < stroke.length; i++) paintInkSegment(stroke[i - 1], stroke[i]);
+  }
+  inkUndo.disabled = inkClear.disabled = strokes.length === 0;
+}
+
+function inkPoint(event) {
+  const {left, top, width, height} = applicationInk.getBoundingClientRect();
+  return {x: (event.clientX - left) / width, y: (event.clientY - top) / height};
+}
+
+function finishInkStroke() {
+  if (!activeStroke) return;
+  const {pointerId} = activeStroke;
+  activeStroke = null;
+  if (applicationInk.hasPointerCapture(pointerId)) applicationInk.releasePointerCapture(pointerId);
+}
+
+function setApplicationPen(enabled) {
+  finishInkStroke();
+  applicationPen.setAttribute('aria-pressed', String(enabled));
+  applicationInk.classList.toggle('is-writing', enabled);
+  penActions.hidden = !enabled;
+  if (enabled) renderApplicationInk();
+}
+
+applicationPen.disabled = !inkContext;
+applicationPen.addEventListener('click', () => {
+  setApplicationPen(applicationPen.getAttribute('aria-pressed') !== 'true');
+});
+
+applicationInk.addEventListener('pointerdown', event => {
+  if (!inkView || activeStroke || event.button !== 0 ||
+      applicationPen.getAttribute('aria-pressed') !== 'true') return;
+  event.preventDefault();
+  const point = inkPoint(event);
+  const stroke = [point];
+  applicationInk.setPointerCapture(event.pointerId);
+  activeStroke = {pointerId: event.pointerId, stroke};
+  applicationNotes[applicationIndex].push(stroke);
+  paintInkSegment(point, point);
+  inkUndo.disabled = inkClear.disabled = false;
+});
+
+function extendInkStroke(event) {
+  if (activeStroke?.pointerId !== event.pointerId) return;
+  const {stroke} = activeStroke;
+  const point = inkPoint(event);
+  const previous = stroke[stroke.length - 1];
+  if (point.x === previous.x && point.y === previous.y) return;
+  stroke.push(point);
+  paintInkSegment(previous, point);
+}
+
+applicationInk.addEventListener('pointermove', extendInkStroke);
+applicationInk.addEventListener('pointerup', event => {
+  if (activeStroke?.pointerId !== event.pointerId) return;
+  extendInkStroke(event);
+  finishInkStroke();
+});
+for (const eventName of ['pointercancel', 'lostpointercapture']) {
+  applicationInk.addEventListener(eventName, event => {
+    if (activeStroke?.pointerId === event.pointerId) finishInkStroke();
+  });
+}
+inkUndo.addEventListener('click', () => {
+  finishInkStroke();
+  applicationNotes[applicationIndex].pop();
+  renderApplicationInk();
+  if (inkUndo.disabled) applicationPen.focus();
+});
+inkClear.addEventListener('click', () => {
+  finishInkStroke();
+  applicationNotes[applicationIndex].length = 0;
+  renderApplicationInk();
+  applicationPen.focus();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || applicationPanel.hidden || penActions.hidden) return;
+  setApplicationPen(false);
+  applicationPen.focus();
+});
 
 function clearApplicationFeedback() {
   applicationFeedback.textContent = '';
@@ -1386,19 +1523,25 @@ applicationForm.addEventListener('submit', event => {
 });
 
 document.querySelector('#application-next').addEventListener('click', () => {
+  finishInkStroke();
   applicationIndex = (applicationIndex + 1) % applicationProblems.length;
   loadApplicationProblem();
+  renderApplicationInk();
   applicationFields[0].focus();
 });
 
 const tabs = [
   {button: plotTab, panel: plotPanel, resize},
   {button: shiftTab, panel: shiftPanel, resize: resizeTranslation},
-  {button: applicationTab, panel: applicationPanel, resize: renderApplication}
+  {button: applicationTab, panel: applicationPanel, resize() {
+    renderApplication();
+    renderApplicationInk();
+  }}
 ];
 
 function selectTab(selected) {
   if (selected.button !== shiftTab) pauseTranslation();
+  if (selected.button !== applicationTab) setApplicationPen(false);
   for (const tab of tabs) {
     const active = tab === selected;
     tab.button.tabIndex = active ? 0 : -1;
@@ -1424,6 +1567,7 @@ for (const [index, tab] of tabs.entries()) {
 
 loadApplicationProblem();
 observePlane(applicationCanvas, renderApplication);
+observePlane(applicationInk, renderApplicationInk);
 
 applyTranslation('base');
 observePlane(shiftCanvas, resizeTranslation);
